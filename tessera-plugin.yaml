@@ -1,0 +1,90 @@
+# Room Climate: a room's air and humidity, its purifiers and its humidifiers on a Tessera screen. The tiles read the
+# entities of Room Climate (github.com/tuct/room-climate-ha) and of any purifier or humidifier. No words in here: every
+# name, label and hint is a key into translations/<language>.json, part "app".
+id: room_climate
+version: 0.1.0
+# 0.31: tessera::wish and keys (ui::takes_taps) on a tile and a card; 0.26: the card's own colour, options that say
+# which entities they are for, and a tile one device fills.
+api: "0.31"
+icon: air-purifier
+maintainer: tuct
+license: MIT
+stage: beta
+topics: [home, weather]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 40
+
+permissions:
+  # On and off, a mode, a speed and a target: what the keys on the tiles and their cards change.
+  home_assistant_actions:
+    - fan.turn_on
+    - fan.turn_off
+    - fan.set_preset_mode
+    - fan.set_percentage
+    - humidifier.turn_on
+    - humidifier.turn_off
+    - humidifier.set_mode
+    - humidifier.set_humidity
+    # Manual's mist level of a room: its Mist level number (Room Climate 0.6.3).
+    - number.set_value
+
+tiles:
+  # A Room Climate room: its air quality in the words of its AQI source, its temperature, humidity and PM2.5, how its
+  # purifiers and humidifiers run. "Fill from a device" with the room's device fills every option.
+  - id: room
+    name: tile_room
+    icon: home
+    sizes: { min: 1x1, max: 3x3 }
+    memory: 900
+    example: tile_room_example
+    from_device: true
+    options:
+      - { id: quality, kind: entity, domains: [sensor], attributes: [quality], matches: [group_air_quality], label: opt_quality, hint: opt_quality_hint }
+      - { id: air, kind: entity, domains: [fan], attributes: [preset_mode, preset_modes, percentage], matches: [room_air], label: opt_air, hint: opt_air_hint }
+      - { id: humidifier, kind: entity, domains: [humidifier], attributes: [mode, available_modes, humidity, current_humidity, action, min_humidity, max_humidity, level], matches: [room_humidifier], label: opt_room_humidifier }
+      - { id: mist_level, kind: entity, domains: [number], matches: [room_mist_level, mist_level], label: opt_room_mist, hint: opt_room_mist_hint }
+      # The room's values with the lowest and highest of its sensors, as its card shows them.
+      - { id: temperature, kind: entity, domains: [sensor], attributes: [unit_of_measurement, min, max, sensors], device_class: [temperature], matches: [room_temperature], label: opt_temperature }
+      - { id: humidity, kind: entity, domains: [sensor], attributes: [unit_of_measurement, min, max, sensors], device_class: [humidity], matches: [room_humidity], label: opt_humidity }
+      - { id: pm25, kind: entity, domains: [sensor], attributes: [unit_of_measurement, min, max, sensors], device_class: [pm25], matches: [group_pm25, pm2_5], label: opt_pm25 }
+      - { id: heating, kind: entity, domains: [sensor], attributes: [target, current], matches: [room_heating], label: opt_heating }
+
+  # A purifier: its fan entity, with the PM2.5, air quality and filter of the same device.
+  - id: purifier
+    name: tile_purifier
+    icon: air-purifier
+    sizes: { min: 1x1, max: 3x3 }
+    memory: 900
+    example: tile_purifier_example
+    domains: [fan]
+    attributes: [percentage, percentage_step, preset_mode, preset_modes]
+    from_device: true
+    options:
+      - { id: pm25, kind: entity, domains: [sensor], attributes: [unit_of_measurement], device_class: [pm25], matches: [pm25, pm2_5], label: opt_pm25 }
+      - { id: aqi, kind: entity, domains: [sensor], device_class: [aqi], matches: [aqi, air_quality_level], label: opt_aqi, hint: opt_aqi_hint }
+      - { id: filter, kind: entity, domains: [sensor], matches: [filter_life_left, filter_life, filter_life_remaining, filter], label: opt_filter }
+
+  # A humidifier: its humidifier entity, with the tank, temperature, mist level and fan of the same device.
+  - id: humidifier
+    name: tile_humidifier
+    icon: air-humidifier
+    sizes: { min: 1x1, max: 3x3 }
+    memory: 900
+    example: tile_humidifier_example
+    domains: [humidifier]
+    attributes: [humidity, current_humidity, mode, available_modes, action, out_of_water, min_humidity, max_humidity]
+    from_device: true
+    options:
+      - { id: tank, kind: entity, domains: [binary_sensor], matches: [water_tank_empty, tank_empty, water_level], label: opt_tank }
+      - { id: temperature, kind: entity, domains: [sensor], attributes: [unit_of_measurement], device_class: [temperature], label: opt_temperature }
+      - { id: mist, kind: entity, domains: [sensor], matches: [mist_level], label: opt_mist }
+      # A Levoit humidifier on ESPHome sets its mist level through its own fan, named "Humidifier": its speeds are the
+      # mist levels the keys set.
+      - { id: fan, kind: entity, domains: [fan], attributes: [percentage, percentage_step], matches: [humidifier, mist], label: opt_mist_fan, hint: opt_mist_fan_hint }
+
+cards:
+  - { id: room, name: card_room, wide: true }
+  - { id: purifier, name: card_purifier }
+  - { id: humidifier, name: card_humidifier }

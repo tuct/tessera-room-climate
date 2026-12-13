@@ -1,0 +1,88 @@
+# What tools/preview.py shows (docs/PREVIEW.md): a Room Climate bedroom and living room, a Levoit purifier and a
+# humidifier, in the states the tiles have to say something about. The first example is the one the store picture
+# shows first.
+tiles:
+  - tile: room
+    name: Bedroom
+    options: { quality: sensor.bedroom_air_quality, air: fan.bedroom, humidifier: humidifier.bedroom, temperature: sensor.bedroom_temperature, humidity: sensor.bedroom_humidity, pm25: sensor.bedroom_pm2_5, heating: sensor.bedroom_heating }
+    sizes: [1x1, 2x1, 2x2, full]
+  - tile: room
+    name: Living room
+    options: { quality: sensor.living_room_air_quality, air: fan.living_room, humidifier: humidifier.living_room, mist_level: number.living_room_mist_level, temperature: sensor.living_room_temperature, humidity: sensor.living_room_humidity, pm25: sensor.living_room_pm2_5 }
+    sizes: [2x2]
+  - tile: purifier
+    name: Core 300S
+    entity: fan.core300s
+    options: { pm25: sensor.core300s_pm2_5, aqi: sensor.core300s_aqi, filter: sensor.core300s_filter_life_left }
+    sizes: [1x1, 2x2]
+  - tile: purifier
+    name: Vital 200S
+    entity: fan.vital200s
+    options: { pm25: sensor.vital200s_pm2_5, filter: sensor.vital200s_filter_life_left }
+    sizes: [1x1]
+  - tile: humidifier
+    name: Classic 300S
+    entity: humidifier.classic300s
+    options: { temperature: sensor.classic300s_temperature, mist: sensor.classic300s_mist_level }
+    sizes: [2x2]
+  - tile: purifier
+    name: Office purifier
+    entity: fan.office_purifier
+    options: { pm25: sensor.office_pm2_5, filter: sensor.office_filter_life_left }
+    sizes: [1x3, 2x3, full]
+  - tile: humidifier
+    name: Office humidifier
+    entity: humidifier.office_humidifier
+    options: { fan: fan.office_humidifier, mist: sensor.office_mist_level }
+    sizes: [1x1, 1x3, 2x3, full]
+  - tile: humidifier
+    name: OasisMist
+    entity: humidifier.oasismist
+    sizes: [1x1]
+  - tile: room
+    name: Nothing chosen
+    sizes: [1x1]
+
+states:
+  # A Room Climate room: moderate air (the calculated AQI's words), its purifiers in Quiet at level 2, its
+  # humidifiers in Auto to 50 % at level 2, the heating at 21 °C; two thermometers and two hygrometers.
+  sensor.bedroom_air_quality: { state: "1", attributes: { quality: Moderate } }
+  fan.bedroom: { state: "on", attributes: { preset_mode: Quiet, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50 } }
+  humidifier.bedroom: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 50, current_humidity: 44, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2 } }
+  sensor.bedroom_temperature: { state: "20.6", attributes: { unit_of_measurement: "°C", min: 19.8, max: 21.1, sensors: [sensor.bed_t, sensor.desk_t] } }
+  sensor.bedroom_humidity: { state: "44", attributes: { unit_of_measurement: "%", min: 42, max: 46, sensors: [sensor.bed_h, sensor.desk_h] } }
+  sensor.bedroom_pm2_5: { state: "14", attributes: { unit_of_measurement: "µg/m³", sensors: [sensor.core_pm] } }
+  sensor.bedroom_heating: { state: heating, attributes: { target: 21, current: 20.6 } }
+  # A room on the AQI index's words, in Manual: its purifiers at level 3, its humidifiers at level 2.
+  sensor.living_room_air_quality: { state: "0", attributes: { quality: Very good } }
+  fan.living_room: { state: "on", attributes: { preset_mode: Manual, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75 } }
+  humidifier.living_room: { state: "on", attributes: { mode: Manual, available_modes: [Manual, Auto], humidity: 45, current_humidity: 39, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2 } }
+  number.living_room_mist_level: { state: "2", attributes: { min: 0, max: 4, step: 1, manual: true } }
+  sensor.living_room_temperature: { state: "22.1", attributes: { unit_of_measurement: "°C" } }
+  sensor.living_room_humidity: { state: "39", attributes: { unit_of_measurement: "%" } }
+  sensor.living_room_pm2_5: { state: "3", attributes: { unit_of_measurement: "µg/m³" } }
+  # A Levoit Core 300S on ESPHome: Auto, speed 2 of 3, its own AQI level 2 (good).
+  fan.core300s: { state: "on", attributes: { preset_mode: auto, preset_modes: [manual, auto, sleep], percentage: 67, percentage_step: 33.333 } }
+  sensor.core300s_pm2_5: { state: "18", attributes: { unit_of_measurement: "µg/m³" } }
+  sensor.core300s_aqi: { state: "2" }
+  sensor.core300s_filter_life_left: { state: "82" }
+  # A Vital 200S with a filter near its end, off.
+  fan.vital200s: { state: "off", attributes: { preset_mode: manual, preset_modes: [manual, auto, sleep, pet], percentage: 0, percentage_step: 25 } }
+  sensor.vital200s_pm2_5: { state: "41", attributes: { unit_of_measurement: "µg/m³" } }
+  sensor.vital200s_filter_life_left: { state: "6" }
+  # An office purifier and humidifier in Manual, 4 speeds each: the purifier at 3, the humidifier's mist at 2.
+  fan.office_purifier: { state: "on", attributes: { preset_mode: Manual, preset_modes: [Manual, Auto, Sleep], percentage: 75, percentage_step: 25 } }
+  sensor.office_pm2_5: { state: "9", attributes: { unit_of_measurement: "µg/m³" } }
+  sensor.office_filter_life_left: { state: "64" }
+  humidifier.office_humidifier: { state: "on", attributes: { mode: Manual, available_modes: [Manual, Auto, Sleep], humidity: 50, current_humidity: 41, action: humidifying, min_humidity: 30, max_humidity: 80 } }
+  fan.office_humidifier: { state: "on", attributes: { percentage: 50, percentage_step: 25 } }
+  sensor.office_mist_level: { state: "2" }
+  # A Classic 300S humidifying in Auto, and an OasisMist whose tank ran empty.
+  humidifier.classic300s: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Sleep, Auto], humidity: 55, current_humidity: 45, action: humidifying, min_humidity: 30, max_humidity: 80 } }
+  sensor.classic300s_temperature: { state: "21.3", attributes: { unit_of_measurement: "°C" } }
+  sensor.classic300s_mist_level: { state: "3" }
+  humidifier.oasismist: { state: "off", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 50, current_humidity: 38, action: "off", out_of_water: true, min_humidity: 30, max_humidity: 80 } }
+
+cards:
+  - { card: purifier, entity: fan.core300s }
+  - { card: humidifier, entity: humidifier.classic300s }
