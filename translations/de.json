@@ -63,7 +63,9 @@
     "speed": "Stufe",
     "quality": "Luftqualität",
     "min": "min",
-    "max": "max"
+    "max": "max",
+    "purifiers": "Luftreiniger",
+    "humidifiers": "Luftbefeuchter"
   },
   "app": {
     "name": "Room Climate",

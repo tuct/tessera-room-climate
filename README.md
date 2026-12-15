@@ -10,18 +10,20 @@ any humidifier (a `humidifier` entity), without Room Climate.
 
 ## The tiles
 
-They look like Tessera's own tiles: the icon in its disc at the left, the name and the state beside it. On a tile of
-one row the values fill the cells beside it. On a taller tile they stand under the head, and the modes and levels are
-bars of keys at the bottom, as Tessera's mode bar. A level is a bar of four segments. A tap on the tile opens its card,
-laid out as Room Climate's room card: the name with the air quality as a pill, the values as tiles with their tinted
-icons, then a block of keys per control with its level as a bar and a power key.
+They look like Tessera's own tiles: the icon in its disc at the left, the name and the state beside it. The modes
+and levels are bars of keys, as Tessera's mode bar, and a level is a bar of four segments. A tap on a tile opens its
+card; a tap on a key does what the key says.
 
-- **Room**: a Room Climate room. The state says its air quality with its dot, in the words of the room's AQI source:
-  the calculated AQI's four or the AQI index's four, never a number. The values are the temperature, the humidity,
-  PM2.5, the air's level, the humidity's target (Auto) or level (Manual) and the heating. The keys are the air's modes
-  (Manual, Quiet, Normal, Fast), and in Manual its levels 1 to 4. On the card the values show the lowest and highest
-  of the room's sensors. The air's block has its modes and Manual's level, the humidity's its modes and Auto's target in
-  steps of 5 % or Manual's level (with the room's **Mist level**, Room Climate 0.6.3).
+- **Room**: a Room Climate room, from 1 x 1 to 4 x 4. On one cell it says its air quality with its dot, in the words
+  of the room's AQI source (the calculated AQI's four or the AQI index's four, never a number). From two cells it has
+  the room's name with the values you picked on its top line (temperature, humidity, PM2.5, heating), then a row each
+  for its purifiers and its humidifiers. A row has the disc that turns the room's control of them on and off, Manual /
+  Auto, and the keys: the purifiers' levels 1 to 4 in Manual or Quiet, Normal and Fast in Auto; the humidifiers'
+  levels 1 to 4 in Manual (with the room's **Mist level**, Room Climate 0.6.3) or the target in steps of 5 % in Auto.
+  In Auto the level they run at shows as a bar under Manual / Auto. At the row's end stand the air quality and the
+  humidity; on a narrow tile they move up beside the name. The card has the same rows in a block each, with the
+  temperature, humidity and PM2.5 as pills on top. Everything comes from the room's own entities: a device's own
+  modes (Sleep), levels (1 to 9 on some humidifiers) and warm mist are on that device's own tile.
 - **Purifier**: the mode in the state. The values are PM2.5, with the air quality as a word and its dot, the speed
   and the filter, which turns red under 10 %. The keys are its presets and its speeds: lit in Manual, pale where the
   purifier picks its speed itself. A tap on the disc turns it on and off.
