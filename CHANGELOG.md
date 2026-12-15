@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-14
+- The Room tile grows to 4 x 4, and from two cells it is a row each for the room's purifiers and humidifiers: the disc
+  turns them on and off, then Manual / Auto and the keys (levels 1 to 4, Quiet / Normal / Fast, the target). In Auto
+  the level they run at shows under Manual / Auto. The room's name and the values you picked stand on the top line.
+- Auto goes back to the preset the room was last in (Normal the first time).
+- The Room card has the same rows, a block each, with the temperature, humidity and PM2.5 as pills on top. It no
+  longer shows the lowest and highest of the room's sensors.
+
 ## 0.1.0 - 2026-12-13
 - First version: three tiles. Room shows a Room Climate room's air quality in its own words, with temperature,
   humidity, PM2.5 and how its purifiers and humidifiers run. Purifier shows a purifier's PM2.5, air quality, mode,

@@ -63,7 +63,9 @@
     "speed": "Speed",
     "quality": "Air quality",
     "min": "min",
-    "max": "max"
+    "max": "max",
+    "purifiers": "Air purifiers",
+    "humidifiers": "Humidifiers"
   },
   "app": {
     "name": "Room Climate",
