@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 - 2026-12-19
+- The air quality line of the Room tile and the Room card shows PM2.5 and a bar of four segments. The segments are
+  green, yellow, orange and red. The air quality word and its dot are removed.
+- The Room tile and the Room card show warnings. A pill adjacent to the row's label tells what is wrong, and a badge
+  shows on the row's disc.
+  - Purifiers: "1 of 2 offline", "Offline" and "Replace filter".
+  - Humidifiers: "Offline", "Tank missing" and "Tank empty".
+- Orange means that some devices have a problem. Red means that no device of the row can run.
+- When all devices of a row are offline, the row is grey and its keys do not operate.
+- When no device of a row can run, the row does not show a pale level.
+- A row that is off shows its lit key in grey.
+- On one cell, the Room tile shows a disc for the purifiers and a disc for the humidifiers. Each disc has its mode and
+  its speed adjacent to it. A tap on a disc turns these devices on or off.
+- The warnings need Room Climate 0.6.5 or newer. With an older version, the tile shows no warnings.
+
 ## 0.3.0 - 2026-12-19
 - The Room tile has no Temperature option and no Heating option.
 - Each row of the Room tile and the Room card is one set of keys. The Manual and Auto keys are removed.

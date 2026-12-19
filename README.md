@@ -11,8 +11,8 @@ A plugin for [Tessera](https://github.com/MaxGramser/homeassistant_espscreen), t
 Assistant. It is made for [Room Climate](https://github.com/tuct/room-climate-ha), the Home Assistant integration
 that runs the purifiers and humidifiers of a room together.
 
-**Status: 0.3.0, beta: the Room tile and card from the new design, with the speed that the room runs at.** The Room
-tile needs Room Climate 0.6.4 or newer. The Purifier and Humidifier tiles work with any purifier and any humidifier,
+**Status: 0.4.0, beta: the Room tile shows the air quality as a bar, and warnings for offline devices, the filter and
+the tank.** The Room tile needs Room Climate 0.6.4 or newer, and 0.6.5 or newer for the warnings. The Purifier and Humidifier tiles work with any purifier and any humidifier,
 also without Room Climate. [Changes, version by version](CHANGELOG.md)
 
 [![Tessera plugin](https://img.shields.io/badge/Tessera-plugin-41BDF5)](https://github.com/MaxGramser/homeassistant_espscreen)
@@ -40,16 +40,33 @@ Everything runs between the screen and Home Assistant, without a cloud.
 
 ### The Room tile
 
-![Room tiles in three sizes on a 10-inch screen: 1 x 1 with the air quality and humidity, 3 x 1 with the two rows side by side, and two larger tiles with the rows one above the other](images/room-tiles.png)
+![Room tiles in four sizes on a 10-inch screen: 1 x 1 with a disc, a mode and a speed for the purifiers and for the humidifiers, 3 x 1 with the two rows side by side, and two larger tiles with the rows one above the other](images/room-tiles.png)
 
 The Room tile shows one row for the air and one row for the humidity. It has sizes from 1 x 1 to 4 x 4.
 
-- **1 x 1:** the room's name, its air quality with its coloured dot, and its humidity.
+- **1 x 1:** a disc for the purifiers and a disc for the humidifiers. Each disc has its mode and its speed adjacent to
+  it. A tap on a disc turns these devices on or off.
 - **Larger:** a row for the purifiers and a row for the humidifiers. A wide tile puts the rows side by side.
-- **The air row:** the air quality and PM2.5, then Auto with Quiet, Normal and Fast, then the speeds 1 to 4.
+- **The air row:** PM2.5 and the air quality bar, then Auto with Quiet, Normal and Fast, then the speeds 1 to 4.
 - **The humidity row:** the humidity, then Auto with the target and its - and + keys, then the mist levels 1 to 4.
 
-The air quality is a word from the room's AQI source, for example *Good* or *Moderate*. It is never a number.
+The air quality bar has four segments: green, yellow, orange and red. The room's air quality lights them from the left:
+*Good* lights one segment, *Moderate* two, *Unhealthy for sensitive groups* three and *Unhealthy* all four.
+
+#### Warnings
+
+![A Room tile with warnings: an orange pill "1 offline · filter" adjacent to Air quality, an orange pill "Tank empty" adjacent to Humidity, and an orange badge on each disc. Below it, a hall with its only purifier offline: a red pill "Offline" and a grey row](images/room-warnings.png)
+
+When a device of the room has a problem, the row shows a pill adjacent to its label and a badge on its disc.
+
+- **Purifiers:** "1 of 2 offline", "Offline" and "Replace filter".
+- **Humidifiers:** "Offline", "Tank missing" and "Tank empty".
+- When a row has more than one problem, the pill shows short words, for example "1 offline · filter".
+- **Orange:** some devices of the row have a problem. The other devices continue to run.
+- **Red:** no device of the row can run. The row does not show the pale level of Auto.
+- When all devices of a row are offline, the row is grey and its keys do not operate.
+
+The warnings need Room Climate 0.6.5 or newer. With an older version, the tile shows no warnings.
 
 ### The Room card
 
@@ -81,6 +98,8 @@ dark mode.
   - Room Climate 0.6.3 adds the **Mist level** that the humidity keys 1 to 4 set.
   - Room Climate 0.6.4 gives the speed that the room runs at. With an older version, the tile shows the level that
     the air quality asks for.
+  - Room Climate 0.6.5 gives the problems of the devices: offline, filter, tank missing and tank empty. With an
+    older version, the tile shows no warnings.
 - For the Purifier tile: a `fan` entity. For the Humidifier tile: a `humidifier` entity.
 - The screen must have the right to perform Home Assistant actions. Tessera turns this on for the screens that it
   set up.
