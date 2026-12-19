@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-12-19
+- The Room tile has no Temperature option and no Heating option.
+- Each row of the Room tile and the Room card is one set of keys. The Manual and Auto keys are removed.
+- The Auto bar comes first: the Auto modes of the purifiers, or the target of the humidifiers. A key in the Auto bar
+  sets Auto.
+- The levels 1 to 4 come next. A level key sets Manual at that level.
+- A line above each row shows the air quality and PM2.5, or the humidity. The tile does not show the room's name line,
+  and the card does not show pills.
+- When the devices of a row are off, the row is faded.
+
 ## 0.2.0 - 2026-12-14
 - The Room tile grows to 4 x 4, and from two cells it is a row each for the room's purifiers and humidifiers: the disc
   turns them on and off, then Manual / Auto and the keys (levels 1 to 4, Quiet / Normal / Fast, the target). In Auto
