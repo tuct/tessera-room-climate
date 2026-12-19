@@ -1070,63 +1070,69 @@ class Panel {
 // A room as rows: its purifiers and its humidifiers, a row each, on the Room tile from two cells and on its card
 // ---------------------------------------------------------------------------------------------------------------------
 
-enum RowControl { ROW_POWER, ROW_MODE, ROW_KEY, ROW_MINUS, ROW_PLUS };   // ROW_MODE: 0 Manual, 1 Auto
+enum RowControl { ROW_POWER, ROW_AUTO, ROW_SPEED, ROW_MINUS, ROW_PLUS };   // ROW_AUTO: an Auto mode, or the target
 
-// One kind of device of a room: its disc turns the room's control of them on and off; Manual / Auto, with the level
-// they run at under it in Auto; then Auto's presets or Manual's levels as keys, or Auto's target as a stepper; at its
-// end what it is about: the air quality in its word, the humidity.
-struct RowView {
-  bool shown = false, on = false, manual = false;
-  uint32_t icon = 0;
-  char title[32] = "";
-  Chip modes[2];               // Manual, Auto
-  int bar = -1;                // in Auto: the level they run at, 0 to LEVELS; -1: none
-  Chip keys[MAX_CHIPS];
-  int keys_n = 0;
-  bool stepper = false;
-  char value[16] = "", value_long[32] = "";   // the stepper's: "55 %", "Target 55 %"
-  char end[40] = "", end_label[24] = "";      // a word with its dot (end_dot), or a value under its label
-  int end_dot = -1;
-};
-
-// A value on the line of the room's name: "23.5 °C", "PM2.5 87 µg/m³", the air quality's word with its dot.
-struct HeadValue {
-  char pre[16] = "", value[40] = "", unit[16] = "";
+// What a row is about, on the line over it: "Air quality", the word with its dot, "PM2.5 87 µg/m³"; "Humidity 43 %".
+struct ReadView {
+  char label[24] = "", value[40] = "", pre[16] = "", value2[16] = "", unit2[16] = "";
   int dot = -1;
-  bool narrow = false;   // only where the rows have no end of their own, which says it
+  bool has() const { return value[0] || value2[0]; }
 };
-static const int MAX_HEAD = 5;
+
+// One kind of device of a room as one set of keys, with no Manual / Auto switch. Its disc turns the room's control of
+// them on and off. Auto's bar, labelled Auto inside it, holds the purifiers' Auto modes or the humidifiers' target: a key
+// there picks Auto. The levels 1 to 4 follow: a key there picks Manual. Lit: what was picked; pale: the level Auto runs
+// them at.
+struct RowView {
+  bool shown = false, on = false;
+  uint32_t icon = 0;
+  char title[32] = "";         // the card's block: what they are
+  ReadView read;
+  char tag[16] = "";           // "Auto", at the start of Auto's bar
+  Chip autos[MAX_CHIPS];
+  int autos_n = 0;
+  bool stepper = false;        // the target in place of Auto's modes
+  Chip target;                 // its value, lit in Auto: "55 %"
+  char target_long[32] = "";   // "Target 55 %"
+  Chip speeds[LEVELS];
+  int speeds_n = 0;
+  bool auto_part() const { return autos_n > 0 || stepper; }
+};
 
 struct RoomView {
-  char title[48] = "";
-  HeadValue head[MAX_HEAD];
-  int head_n = 0;
-  char pills[2][48] = {};   // the card's: the temperature and the humidity, PM2.5 with its dot
-  int pill_dot[2] = {-1, -1};
-  RowView rows[2];          // the purifiers, the humidifiers
-  void add(const std::string &pre, const std::string &value, const std::string &unit, int dot = -1,
-           bool narrow = false) {
-    if (value.empty() || head_n >= MAX_HEAD) return;
-    HeadValue &h = head[head_n++];
-    copy(h.pre, pre), copy(h.value, value), copy(h.unit, unit);
-    h.dot = dot, h.narrow = narrow;
-  }
+  RowView rows[2];   // the purifiers, the humidifiers
 };
 
 static int dot_size() { return std::max(6, lh(Font::BODY) * 2 / 5); }
+// A row that is off: its bars faded, its keys still there (a key turns the room's control on).
+static void fade(lv_obj_t *o, bool on) {
+  const lv_opa_t want = on ? LV_OPA_COVER : LV_OPA_40;
+  if (o && lv_obj_get_style_opa(o, LV_PART_MAIN) != want) lv_obj_set_style_opa(o, want, 0);
+}
+// The keys of a bar in its track, `w` x `kh`, after `lead` (its tag); (ox, oy) is where the track stands, for the tap.
+static void keys_in(Key *keys, const Chip *chips, int n, int lead, int w, int kh, Font font, int ox, int oy) {
+  const int in = seg_inset(), sh = kh - 2 * in, start = lead ? lead : in;
+  const int sw = (w - start - in - (n - 1) * in) / std::max(1, n);
+  for (int k = 0; k < n; ++k) {
+    keys[k].ox = ox, keys[k].oy = oy;
+    keys[k].place(start + k * (sw + in), in, sw, sh, font);
+    ui::set_text(keys[k].label, chips[k].label);
+    keys[k].paint(chips[k]);
+  }
+}
 
 // Where the parts of a row stand: each width 0 for a part it does not show.
 struct RowLayout {
   bool shown = false;
-  int kh = 0, g = 0;                      // the keys' height, the gap between parts
-  Font font = Font::BODY_LARGE;           // the words on the keys
-  int dx = 0, dy = 0, d = 0;              // the disc
-  int tx = 0, ty = 0, tw = 0;             // the title
-  int mx = 0, my = 0, mw = 0;             // Manual / Auto
-  int bx = 0, by = 0, bw = 0, bh = 0, bsw = 0;   // the level's bar, its segments bsw wide
-  int cx = 0, cy = 0, cw = 0;             // the keys or the stepper
-  bool long_value = false;                // the stepper says "Target 55 %"
-  int ex = 0, ey = 0, ew = 0;             // the end
+  int kh = 0, g = 0;                   // the keys' height, the gap between parts
+  Font font = Font::BODY_LARGE;        // the words on the keys
+  int dx = 0, dy = 0, d = 0;           // the disc
+  int tx = 0, ty = 0, tw = 0;          // the title (the card's)
+  int rx = 0, ry = 0, rw = 0;          // the reading's line
+  bool apart = true;                   // its label at the left and its values at the right; else together at the right
+  int ax = 0, ay = 0, aw = 0;          // Auto's bar
+  bool long_value = false;             // the target says "Target 55 %"
+  int sx = 0, sy = 0, sw = 0;          // the levels
 };
 
 // The parts of a row, made once; the tile's face and the card's panel say where they stand.
@@ -1138,46 +1144,49 @@ class Row {
     icon_ = ui::label(disc_, Font::ICON, theme::MUTED);
     lv_obj_set_style_text_align(icon_, LV_TEXT_ALIGN_CENTER, 0);
     title_ = dotted(parent, Font::TITLE, theme::INK);
-    bar_.make(parent);
+    label_ = ui::label(parent, Font::BODY, theme::MUTED);
+    dot_ = round_block(parent, theme::TRACK);
+    value_ = ui::label(parent, Font::BODY_LARGE, theme::INK);
+    pre_ = ui::label(parent, Font::BODY, theme::MUTED);
+    value2_ = ui::label(parent, Font::BODY_LARGE, theme::INK);
+    unit_ = ui::label(parent, Font::BODY, theme::MUTED);
     // The tracks first, so the keys stand on them.
-    modes_ = ui::block(parent, theme::TRACK);
-    keys_ = ui::block(parent, theme::TRACK);
-    for (auto &k : mode_) k.make(modes_, Font::BODY_LARGE);
-    for (auto &k : key_) k.make(keys_, Font::BODY_LARGE);
-    step_ = round_block(parent, theme::TRACK);
-    minus_.make(step_, Font::ICON_SMALL, true);
-    plus_.make(step_, Font::ICON_SMALL, true);
+    auto_ = ui::block(parent, theme::TRACK);
+    tag_ = ui::label(auto_, Font::BODY, theme::MUTED);
+    lv_obj_set_style_text_align(tag_, LV_TEXT_ALIGN_CENTER, 0);
+    for (auto &k : auto_key_) k.make(auto_, Font::BODY_LARGE);
+    minus_.make(auto_, Font::ICON_SMALL, true);
+    plus_.make(auto_, Font::ICON_SMALL, true);
     ui::set_text(minus_.label, ui::icon(ICON_MINUS));
     ui::set_text(plus_.label, ui::icon(ICON_PLUS));
-    value_ = ui::label(step_, Font::TITLE, theme::INK);
-    lv_obj_set_style_text_align(value_, LV_TEXT_ALIGN_CENTER, 0);
-    end_dot_ = round_block(parent, theme::TRACK);
-    end_ = dotted(parent, Font::BODY_LARGE, theme::INK);
-    lv_obj_set_style_text_align(end_, LV_TEXT_ALIGN_RIGHT, 0);
-    end_label_ = dotted(parent, Font::BODY, theme::MUTED);
-    lv_obj_set_style_text_align(end_label_, LV_TEXT_ALIGN_RIGHT, 0);
+    target_.make(auto_, Font::BODY_LARGE);
+    speeds_ = ui::block(parent, theme::TRACK);
+    for (auto &k : speed_key_) k.make(speeds_, Font::BODY_LARGE);
   }
 
-  // What a row needs across: Manual / Auto as their words in `f`, the keys at the least, its end.
-  static int pad() { return 2 * ui::px(ui::large() ? 10 : 7); }
-  static int modes_w(const RowView &v, Font f) {
+  // What the parts of a row need across, their keys `kh` high: Auto's bar (its tag, then its modes, or the target
+  // between - and +), the levels, and both side by side.
+  static int tag_w(const RowView &v) {
+    return v.tag[0] ? ui::text_width(v.tag, Font::BODY) + 2 * ui::px(ui::large() ? 8 : 6) : 0;
+  }
+  static int key_w(const char *label, Font f) { return ui::text_width(label, f) + 2 * ui::px(5); }
+  static int auto_w(const RowView &v, Font f, int kh, bool long_value = false) {
+    const int in = seg_inset();
+    if (v.stepper) return tag_w(v) + 2 * (kh - 2 * in) + 4 * in + key_w(long_value ? v.target_long : v.target.label, f);
+    if (!v.autos_n) return 0;
     int w = 0;
-    for (const Chip &c : v.modes) w = std::max(w, ui::text_width(c.label, f));
-    return 2 * (w + pad()) + 3 * seg_inset();
+    for (int k = 0; k < v.autos_n; ++k) w = std::max(w, key_w(v.autos[k].label, f));
+    return tag_w(v) + v.autos_n * w + (v.autos_n + 1) * in;
+  }
+  static int speeds_w(const RowView &v, Font f, int kh) {
+    if (!v.speeds_n) return 0;
+    int w = kh * 3 / 4;
+    for (int k = 0; k < v.speeds_n; ++k) w = std::max(w, key_w(v.speeds[k].label, f));
+    return v.speeds_n * w + (v.speeds_n + 1) * seg_inset();
   }
   static int keys_w(const RowView &v, Font f, int kh, int g) {
-    if (v.stepper) return 2 * kh + 2 * g + ui::text_width(v.value, Font::TITLE);
-    const int n = std::min(v.keys_n, MAX_CHIPS);
-    int w = 0;
-    for (int k = 0; k < n; ++k) w = std::max(w, ui::text_width(v.keys[k].label, f));
-    return n ? n * (w + 2 * ui::px(5)) + (n + 1) * seg_inset() : 0;
-  }
-  static int end_w(const RowView &v) {
-    if (!v.end[0]) return 0;
-    int w = ui::text_width(v.end, Font::BODY_LARGE) + 2;
-    if (v.end_label[0]) w = std::max(w, ui::text_width(v.end_label, Font::BODY) + 2);
-    else if (v.end_dot >= 0) w += dot_size() + ui::px(5);
-    return w;
+    const int a = auto_w(v, f, kh), s = speeds_w(v, f, kh);
+    return a + s + (a && s ? g : 0);
   }
 
   // Where the row's parent stands in the tile or the card, for the taps: a card's block.
@@ -1207,79 +1216,50 @@ class Row {
       ui::set_text(title_, v.title);
       ui::set_color(title_, theme::INK);
     }
-    // Manual / Auto.
-    if (l.shown && l.mw > 0) {
-      segments(modes_, mode_, v.modes, 2, 2, l.mx, l.my, l.mw, l.kh, l.font, ox_, oy_);
-    } else {
-      show(modes_, false);
-      for (auto &k : mode_) k.hide();
-    }
-    // The level they run at in Auto, in the middle of its room.
-    if (l.shown && l.bw > 0 && v.bar >= 0) {
-      const int sw = std::max(1, l.bsw);
-      bar_.place(l.bx + std::max(0, (l.bw - Bar::width(LEVELS, sw)) / 2), l.by, l.bh, v.bar, LEVELS, sw);
-    } else {
-      bar_.hide();
-    }
-    // The keys, or the stepper.
-    const int n = std::min(v.keys_n, MAX_CHIPS);
-    const bool keys = l.shown && l.cw > 0 && !v.stepper && n > 0;
-    if (keys) segments(keys_, key_, v.keys, n, n, l.cx, l.cy, l.cw, l.kh, l.font, ox_, oy_);
-    else show(keys_, false);
-    for (int k = keys ? n : 0; k < MAX_CHIPS; ++k) key_[k].hide();
-    // The stepper: a track as the keys', round keys at its ends, the value between them.
-    const bool step = l.shown && l.cw > 2 * l.kh && v.stepper;
-    show(step_, step);
-    if (step) {
-      const int in = seg_inset(), kb = l.kh - 2 * in;
-      box(step_, l.cx, l.cy, l.cw, l.kh);
-      fill(step_, ui::color(theme::TRACK));   // in the theme of now: a tile outlives a change of it
-      minus_.place(in, in, kb, kb, Font::ICON_SMALL);
-      plus_.place(l.cw - in - kb, in, kb, kb, Font::ICON_SMALL);
-      for (Key *k : {&minus_, &plus_}) k->ox = ox_ + l.cx, k->oy = oy_ + l.cy, k->paint(false, theme::STEPPER_KEY);
-      const char *text = l.long_value ? v.value_long : v.value;
-      const int vw = std::max(1, l.cw - 2 * (in + kb + l.g));
-      Font f = Font::BODY;
-      for (Font c : {Font::VALUE, Font::TITLE, Font::BODY_LARGE})
-        if (lh(c) <= l.kh && ui::text_width(text, c) <= vw) {
-          f = c;
-          break;
-        }
-      ui::set_font(value_, f);
-      box(value_, in + kb + l.g, (l.kh - lh(f)) / 2, vw, lh(f));
-      ui::set_text(value_, text);
-      ui::set_color(value_, theme::INK);
-    } else {
-      minus_.hide(), plus_.hide();
-    }
-    // The end: the air quality with its dot, or the humidity under its label, at the right.
-    const bool end = l.shown && l.ew > 0 && v.end[0];
-    const bool labelled = end && v.end_label[0];
-    const bool dot = end && !labelled && v.end_dot >= 0;
-    show(end_, end);
-    show(end_label_, labelled);
-    show(end_dot_, dot);
-    if (end) {
-      const int lb = lh(Font::BODY), ll = lh(Font::BODY_LARGE);
-      if (labelled) {
-        const int top = l.ey + (l.kh - lb - ll) / 2;
-        box(end_label_, l.ex, top, l.ew, lb);
-        ui::set_text(end_label_, v.end_label);
-        ui::set_color(end_label_, theme::MUTED);
-        box(end_, l.ex, top + lb, l.ew, ll);
-      } else {
-        const int dw = dot ? dot_size() + ui::px(5) : 0;
-        const int tw = std::min(l.ew - dw, ui::text_width(v.end, Font::BODY_LARGE) + 2);
-        box(end_, l.ex + l.ew - tw, l.ey + (l.kh - ll) / 2, tw, ll);
-        if (dot) {
-          const int d = dot_size();
-          box(end_dot_, l.ex + l.ew - tw - dw, l.ey + (l.kh - d) / 2, d, d);
-          fill(end_dot_, level_color(v.end_dot));
-        }
+    reading(v.read, l.rx, l.ry, l.rw, l.apart, l.shown && l.rw > 0);
+    // Auto's bar: its tag, then its modes or the target.
+    const int in = seg_inset(), kb = l.kh - 2 * in;
+    const bool bar = l.shown && l.aw > 0 && v.auto_part();
+    show(auto_, bar);
+    int lead = 0;
+    if (bar) {
+      box(auto_, l.ax, l.ay, l.aw, l.kh);
+      fill(auto_, ui::color(theme::TRACK));   // in the theme of now: a tile outlives a change of it
+      fade(auto_, v.on);
+      lead = tag_w(v);
+      show(tag_, lead > 0);
+      if (lead) {
+        box(tag_, 0, (l.kh - lh(Font::BODY)) / 2, lead, lh(Font::BODY));
+        ui::set_text(tag_, v.tag);
+        ui::set_color(tag_, theme::MUTED);
       }
-      ui::set_text(end_, v.end);
-      ui::set_color(end_, theme::INK);
     }
+    const int na = bar && !v.stepper ? std::min(v.autos_n, MAX_CHIPS) : 0;
+    if (na) keys_in(auto_key_, v.autos, na, lead, l.aw, l.kh, l.font, ox_ + l.ax, oy_ + l.ay);
+    for (int k = na; k < MAX_CHIPS; ++k) auto_key_[k].hide();
+    if (bar && v.stepper) {
+      const int x0 = lead ? lead : in, tx = x0 + kb + in;
+      minus_.place(x0, in, kb, kb, Font::ICON_SMALL);
+      plus_.place(l.aw - in - kb, in, kb, kb, Font::ICON_SMALL);
+      target_.place(tx, in, std::max(1, l.aw - 2 * in - kb - tx), kb, l.font);
+      ui::set_text(target_.label, l.long_value ? v.target_long : v.target.label);
+      for (Key *k : {&minus_, &plus_, &target_}) k->ox = ox_ + l.ax, k->oy = oy_ + l.ay;
+      minus_.paint(false, theme::STEPPER_KEY);
+      plus_.paint(false, theme::STEPPER_KEY);
+      target_.paint(v.target);
+    } else {
+      minus_.hide(), plus_.hide(), target_.hide();
+    }
+    // The levels.
+    const int ns = l.shown && l.sw > 0 ? std::min(v.speeds_n, LEVELS) : 0;
+    show(speeds_, ns > 0);
+    if (ns) {
+      box(speeds_, l.sx, l.sy, l.sw, l.kh);
+      fill(speeds_, ui::color(theme::TRACK));
+      fade(speeds_, v.on);
+      keys_in(speed_key_, v.speeds, ns, 0, l.sw, l.kh, l.font, ox_ + l.sx, oy_ + l.sy);
+    }
+    for (int k = ns; k < LEVELS; ++k) speed_key_[k].hide();
   }
 
   bool hit(tessera::Point p, int &control, int &index) const {
@@ -1289,39 +1269,117 @@ class Row {
     const int m = ui::px(4);
     if (d_ && p.x >= dx_ - m && p.x < dx_ + d_ + m && p.y >= dy_ - m && p.y < dy_ + d_ + m)
       return control = ROW_POWER, true;
-    for (int k = 0; k < 2; ++k)
-      if (mode_[k].hit(p)) return control = ROW_MODE, index = k, true;
     for (int k = 0; k < MAX_CHIPS; ++k)
-      if (key_[k].hit(p)) return control = ROW_KEY, index = k, true;
+      if (auto_key_[k].hit(p)) return control = ROW_AUTO, index = k, true;
     if (minus_.hit(p)) return control = ROW_MINUS, true;
     if (plus_.hit(p)) return control = ROW_PLUS, true;
+    if (target_.hit(p)) return control = ROW_AUTO, true;
+    for (int k = 0; k < LEVELS; ++k)
+      if (speed_key_[k].hit(p)) return control = ROW_SPEED, index = k, true;
     return false;
   }
   bool repeats(tessera::Point p) const { return shown_ && (minus_.hit(p) || plus_.hit(p)); }
 
  private:
+  // The reading in (x, y, w): as much of it as fits. The label goes first, then the second value.
+  void reading(const ReadView &r, int x, int y, int w, bool apart, bool shown) {
+    const int sp = ui::px(ui::large() ? 14 : 10), ll = lh(Font::BODY_LARGE), lb = lh(Font::BODY), d = dot_size();
+    const int sy = y + drop(Font::BODY_LARGE, Font::BODY);
+    const int wl = r.label[0] ? ui::text_width(r.label, Font::BODY) + 2 : 0;
+    const int w1 = r.value[0] ? (r.dot >= 0 ? d + ui::px(5) : 0) + ui::text_width(r.value, Font::BODY_LARGE) + 2 : 0;
+    int w2 = 0;
+    if (r.value2[0]) {
+      w2 = ui::text_width(r.value2, Font::BODY_LARGE) + 2;
+      if (r.pre[0]) w2 += ui::text_width(r.pre, Font::BODY) + ui::px(4);
+      if (r.unit2[0]) w2 += ui::px(3) + ui::text_width(r.unit2, Font::BODY);
+    }
+    // All of it; without the label; without the second value; the first value alone.
+    bool l = false, a = false, b = false;
+    static const bool TRIES[4][3] = {{true, true, true}, {false, true, true}, {true, true, false}, {false, true, false}};
+    for (const auto &t : TRIES) {
+      if (!shown || !r.has()) break;
+      const bool tl = t[0] && wl, t1 = t[1] && w1, t2 = t[2] && w2;
+      if (!t1 && !t2) continue;
+      if ((tl ? wl + sp : 0) + (t1 ? w1 : 0) + (t1 && t2 ? sp : 0) + (t2 ? w2 : 0) <= w) {
+        l = tl, a = t1, b = t2;
+        break;
+      }
+    }
+    show(label_, l);
+    show(dot_, a && r.dot >= 0);
+    show(value_, a);
+    show(pre_, b && r.pre[0]);
+    show(value2_, b);
+    show(unit_, b && r.unit2[0]);
+    if (!a && !b) return;
+    int cx = x + w - ((a ? w1 : 0) + (a && b ? sp : 0) + (b ? w2 : 0));
+    if (l) {
+      box(label_, apart ? x : cx - sp - wl, sy, wl, lb);
+      ui::set_text(label_, r.label);
+      ui::set_color(label_, theme::MUTED);
+    }
+    if (a) {
+      if (r.dot >= 0) {
+        box(dot_, cx, y + (ll - d) / 2, d, d);
+        fill(dot_, level_color(r.dot));
+        cx += d + ui::px(5);
+      }
+      const int vw = ui::text_width(r.value, Font::BODY_LARGE) + 2;
+      box(value_, cx, y, vw, ll);
+      ui::set_text(value_, r.value);
+      ui::set_color(value_, theme::INK);
+      cx += vw + (b ? sp : 0);
+    }
+    if (b) {
+      if (r.pre[0]) {
+        const int pw = ui::text_width(r.pre, Font::BODY) + 1;
+        box(pre_, cx, sy, pw, lb);
+        ui::set_text(pre_, r.pre);
+        ui::set_color(pre_, theme::MUTED);
+        cx += pw + ui::px(4) - 1;
+      }
+      const int vw = ui::text_width(r.value2, Font::BODY_LARGE) + 2;
+      box(value2_, cx, y, vw, ll);
+      ui::set_text(value2_, r.value2);
+      ui::set_color(value2_, theme::INK);
+      cx += vw;
+      if (r.unit2[0]) {
+        box(unit_, cx + ui::px(3), sy, ui::text_width(r.unit2, Font::BODY) + 1, lb);
+        ui::set_text(unit_, r.unit2);
+        ui::set_color(unit_, theme::MUTED);
+      }
+    }
+  }
+
   bool shown_ = false;
   int ox_ = 0, oy_ = 0, dx_ = 0, dy_ = 0, d_ = 0;
-  lv_obj_t *disc_{}, *icon_{}, *title_{}, *modes_{}, *keys_{}, *step_{}, *value_{}, *end_dot_{}, *end_{}, *end_label_{};
-  Bar bar_;
-  Key mode_[2], key_[MAX_CHIPS], minus_, plus_;
+  lv_obj_t *disc_{}, *icon_{}, *title_{}, *label_{}, *dot_{}, *value_{}, *pre_{}, *value2_{}, *unit_{}, *auto_{}, *tag_{},
+      *speeds_{};
+  Key auto_key_[MAX_CHIPS], minus_, plus_, target_, speed_key_[LEVELS];
 };
 
-struct HeadParts {
-  lv_obj_t *pre{}, *dot{}, *value{}, *unit{};
-};
-static int head_w(const HeadValue &h) {
-  int w = ui::text_width(h.value, Font::BODY_LARGE) + 2;
-  if (h.pre[0]) w += ui::text_width(h.pre, Font::BODY) + ui::px(4);
-  if (h.dot >= 0) w += dot_size() + ui::px(5);
-  if (h.unit[0]) w += ui::px(3) + ui::text_width(h.unit, Font::BODY);
-  return w;
+// Where Auto's bar and the levels stand in (x, y), `w` across: side by side, Auto's bar about half; or with `two`
+// lines, the levels under Auto's bar.
+static void place_keys(RowLayout &l, const RowView &r, int x, int y, int w, bool two) {
+  const int aw = Row::auto_w(r, l.font, l.kh), sw = Row::speeds_w(r, l.font, l.kh), g = l.g;
+  if (two && aw && sw) {
+    l.ax = x, l.ay = y, l.aw = w;
+    l.sx = x, l.sy = y + l.kh + g, l.sw = w;
+  } else if (aw && sw) {
+    const int a = std::max(aw, std::min(w - g - sw, (w - g) * 47 / 100));
+    l.ax = x, l.ay = y, l.aw = a;
+    l.sx = x + a + g, l.sy = y, l.sw = w - a - g;
+  } else if (aw) {
+    l.ax = x, l.ay = y, l.aw = w;
+  } else {
+    l.sx = x, l.sy = y, l.sw = w;
+  }
+  l.long_value = r.stepper && Row::auto_w(r, l.font, l.kh, true) <= l.aw;
 }
 
-// The Room tile from two cells: the room's name with the values picked for it on a line at the top, then a row per kind
-// of device, one under the other, or side by side on a tile of one row. Where the rows have no room for their ends, the
-// air quality and the humidity go up beside the name; where Manual / Auto do not fit, the keys stay (the card has
-// them). A tile too small for the rows keeps the face of every tile.
+// The Room tile from two cells: a row per kind of device, one under the other (side by side on a tile of one row),
+// each under the line of what it is about. Where that line has no room it goes, then Auto's bar goes over the levels;
+// a tile too small for the rows keeps the face of every tile.
 class RoomFace {
  public:
   void build(lv_obj_t *parent, const tessera::TileContext &c) {
@@ -1329,15 +1387,6 @@ class RoomFace {
     rows_ = std::max(1, static_cast<int>(c.rows));
     small_ = c.columns <= 1 && c.rows <= 1 && !c.full;
     g_ = ui::px(ui::large() ? 10 : 6);
-    name_ = ui::label(parent, Font::TITLE, theme::INK);
-    lv_obj_set_width(name_, std::max(1, w_ / 2));
-    ui::marquee(name_);
-    for (auto &h : head_) {
-      h.pre = ui::label(parent, Font::BODY, theme::MUTED);
-      h.dot = round_block(parent, theme::TRACK);
-      h.value = ui::label(parent, Font::BODY_LARGE, theme::INK);
-      h.unit = ui::label(parent, Font::BODY, theme::MUTED);
-    }
     for (auto &r : row_) r.make(parent);
   }
 
@@ -1346,8 +1395,6 @@ class RoomFace {
     RowLayout lay[2];
     const bool ok = !small_ && layout(v, lay);
     if (!ok) lay[0] = lay[1] = RowLayout();
-    show(name_, ok);
-    head(v, ok);
     for (int i = 0; i < 2; ++i) row_[i].paint(v.rows[i], lay[i]);
     return ok;
   }
@@ -1362,175 +1409,90 @@ class RoomFace {
  private:
   bool layout(const RoomView &v, RowLayout *lay) {
     int n = 0;
-    bool any_bar = false;
+    bool any_read = false;
     for (const RowView &r : v.rows)
-      if (r.shown) ++n, any_bar = any_bar || r.bar >= 0;
+      if (r.shown) ++n, any_read = any_read || r.read.has();
     if (!n) return false;
-    const int top = lh(Font::TITLE) + g_, ah = h_ - top;
     const bool side = rows_ == 1 && n == 2;
-    // What one row may take; its keys about half of that on a large tile, never smaller than a finger.
-    const int ph = side || n == 1 ? ah : (ah - g_) / n;
+    const int rw = side ? (w_ - 2 * g_) / 2 : w_;
+    const int ph = side || n == 1 ? h_ : (h_ - (n - 1) * g_) / n;   // what one row may take, its line included
     const int kmin = std::max(ui::mm(5), lh(Font::BODY_LARGE) + ui::px(10));
-    if (ph < kmin) return false;
-    int kh = std::min(ph, std::clamp(ph * 11 / 20, kmin, kmin * 3));
-    const int bs = ui::px(5) + Bar::seg_h();
-    const bool bar_under = any_bar && ph >= kh + bs;
-    const int apart = 2 * g_, rw = side ? (w_ - apart) / 2 : w_;
-    kh = std::min(kh, std::max(kmin, rw / 6));   // a narrow tile's keys stay a finger's, however tall it is
-    int ew = 0;
-    for (const RowView &r : v.rows)
-      if (r.shown) ew = std::max(ew, Row::end_w(r));
-    ew = std::min(ew, rw / 4);
-    // The roomiest way all rows fit: with their ends, without; with Manual / Auto beside the keys, over them (a tall
-    // narrow tile), without; large words, small.
+    // The roomiest way every row fits: with the lines over them, without; the keys on one line, on two; large words,
+    // small. The keys about two thirds of their room, never smaller than a finger, smaller where none fits.
     struct Try {
-      bool end, modes, stacked;
+      bool read, two;
       Font font;
     };
     static const Try TRIES[] = {
-        {true, true, false, Font::BODY_LARGE}, {true, true, false, Font::BODY},
-        {false, true, false, Font::BODY_LARGE}, {false, true, false, Font::BODY},
-        {true, true, true, Font::BODY_LARGE},  {true, true, true, Font::BODY},
-        {false, true, true, Font::BODY_LARGE}, {false, true, true, Font::BODY},
-        {false, false, false, Font::BODY_LARGE}, {false, false, false, Font::BODY}};
-    // Keys that grew with a tall tile are wider too (the disc, the stepper's): smaller ones where none fits.
-    const Try *pick = nullptr;
-    for (;; kh = std::max(kmin, kh * 4 / 5)) {
-      for (const Try &t : TRIES) {
-        if ((t.end && !ew) || (t.stacked && ph < 2 * kh + g_)) continue;
+        {true, false, Font::BODY_LARGE},  {true, false, Font::BODY},  {true, true, Font::BODY_LARGE},
+        {true, true, Font::BODY},         {false, false, Font::BODY_LARGE}, {false, false, Font::BODY},
+        {false, true, Font::BODY_LARGE},  {false, true, Font::BODY}};
+    for (const Try &t : TRIES) {
+      if (t.read && !any_read) continue;
+      const int lines = t.two ? 2 : 1;
+      const int per = (ph - (t.read ? lh(Font::BODY_LARGE) + g_ : 0) - (lines - 1) * g_) / lines;
+      if (per < kmin) continue;
+      for (int kh = std::min(per, std::clamp(per * 2 / 3, kmin, 2 * kmin));; kh = std::max(kmin, kh * 4 / 5)) {
         bool fits = true;
         for (const RowView &r : v.rows)
           if (r.shown && fits) {
-            const int mw = Row::modes_w(r, t.font) + (r.bar >= 0 ? g_ + Bar::width(LEVELS) : 0);
-            const int across = t.stacked ? std::max(mw, Row::keys_w(r, t.font, kh, g_))
-                                         : (t.modes ? Row::modes_w(r, t.font) + g_ : 0) + Row::keys_w(r, t.font, kh, g_);
-            fits = kh + g_ + across + (t.end ? ew + g_ : 0) <= rw;
+            const int across = t.two ? std::max(Row::auto_w(r, t.font, kh), Row::speeds_w(r, t.font, kh))
+                                     : Row::keys_w(r, t.font, kh, g_);
+            fits = kh + g_ + across <= rw;
           }
         if (fits) {
-          pick = &t;
-          break;
+          place(v, lay, t.read, t.two, t.font, kh, side, rw);
+          return true;
         }
+        if (kh == kmin) break;
       }
-      // Rather smaller keys than none of Manual / Auto.
-      if ((pick && pick->modes) || kh == kmin) break;
     }
-    if (!pick) return false;
-    narrow_ = !pick->end;
-    const bool stacked = pick->stacked;
-    const int rowh = stacked ? 2 * kh + g_ : kh + (bar_under && pick->modes ? bs : 0);
-    const int spare = side || n == 1 ? ah - rowh : ah - n * rowh;
-    for (int i = 0, k = 0; i < 2; ++i) {
+    return false;
+  }
+
+  // The rows spread evenly down the tile, or side by side with their keys on one line.
+  void place(const RoomView &v, RowLayout *lay, bool read, bool two, Font font, int kh, bool side, int rw) {
+    const int lt = lh(Font::BODY_LARGE);
+    int hs[2] = {0, 0}, total = 0, most = 0, n = 0;
+    for (int i = 0; i < 2; ++i) {
+      const RowView &r = v.rows[i];
+      if (!r.shown) continue;
+      const bool lines = two && r.auto_part() && r.speeds_n;
+      hs[i] = (read && r.read.has() ? lt + g_ : 0) + (lines ? 2 * kh + g_ : kh);
+      total += hs[i], most = std::max(most, hs[i]), ++n;
+    }
+    const int spare = h_ - total;
+    for (int i = 0, k = 0, above = 0; i < 2; ++i) {
       const RowView &r = v.rows[i];
       if (!r.shown) continue;
       RowLayout &l = lay[i];
-      const int x = side ? k * (rw + apart) : 0;
-      const int y = side || n == 1 ? top + spare / 2 : top + spare * (k + 1) / (n + 1) + k * rowh;
-      l.shown = true, l.kh = kh, l.g = g_, l.font = pick->font;
-      l.dx = x, l.dy = y + (rowh - kh) / 2, l.d = kh;
-      int cx = x + kh + g_;
-      const int right = x + rw - (pick->end ? ew + g_ : 0);
-      if (stacked) {
-        // Manual / Auto with the level's bar beside them, the keys on the line under them.
-        l.mx = cx, l.my = y, l.mw = Row::modes_w(r, pick->font);
-        l.bsw = Bar::seg_w(), l.bx = cx + l.mw + g_, l.by = y, l.bw = Bar::width(LEVELS), l.bh = kh;
-        l.cx = cx, l.cy = y + kh + g_, l.cw = std::max(0, right - cx);
-        l.long_value = r.stepper && 2 * kh + 2 * g_ + ui::text_width(r.value_long, Font::TITLE) <= l.cw;
-        if (pick->end) l.ex = x + rw - ew, l.ey = y + (rowh - kh) / 2, l.ew = ew;
-        ++k;
-        continue;
-      }
-      if (pick->modes) {
-        l.mx = cx, l.my = y, l.mw = Row::modes_w(r, pick->font);
-        if (bar_under) {
-          l.bx = cx, l.by = y + kh + ui::px(5), l.bw = l.mw, l.bh = Bar::seg_h();
-          l.bsw = std::clamp((l.mw / LEVELS) * 3 / 5, Bar::seg_w(), ui::px(28));
-        }
-        cx += l.mw + g_;
-      }
-      l.cx = cx, l.cy = y, l.cw = std::max(0, right - cx);
-      l.long_value = r.stepper && 2 * kh + 2 * g_ + ui::text_width(r.value_long, Font::TITLE) <= l.cw;
-      if (pick->end) l.ex = x + rw - ew, l.ey = y, l.ew = ew;
+      const bool lines = two && r.auto_part() && r.speeds_n;
+      const int rowh = lines ? 2 * kh + g_ : kh;
+      const int x = side ? k * (rw + 2 * g_) : 0;
+      const int bottom = side ? (h_ - most) / 2 + most : spare * (k + 1) / (n + 1) + above + hs[i];
+      const int ky = bottom - rowh;
+      above += hs[i];
+      l.shown = true, l.kh = kh, l.g = g_, l.font = font;
+      if (read && r.read.has()) l.rx = x, l.ry = ky - g_ - lt, l.rw = rw, l.apart = true;
+      l.dx = x, l.dy = ky, l.d = kh;
+      place_keys(l, r, x + kh + g_, ky, rw - kh - g_, lines);
       ++k;
-    }
-    return true;
-  }
-
-  // The name at the left, the values picked for the room at the right: as many as leave the name a third of the line,
-  // in their order.
-  void head(const RoomView &v, bool on) {
-    const int hh = lh(Font::TITLE), ll = lh(Font::BODY_LARGE), lb = lh(Font::BODY), sp = ui::px(ui::large() ? 16 : 12);
-    int pick[MAX_HEAD], widths[MAX_HEAD], k = 0, total = 0;
-    for (int i = 0; on && i < v.head_n && k < MAX_HEAD; ++i) {
-      const HeadValue &h = v.head[i];
-      if (h.narrow && !narrow_) continue;
-      const int w = head_w(h);
-      if (total + (k ? sp : 0) + w > w_ * 2 / 3) break;
-      total += (k ? sp : 0) + w, pick[k] = i, widths[k] = w, ++k;
-    }
-    if (on) {
-      box(name_, 0, 0, std::max(1, w_ - total - (k ? 2 * g_ : 0)), hh);
-      ui::set_text(name_, v.title);
-      ui::set_color(name_, theme::INK);
-    }
-    int x = w_ - total;
-    const int vy = (hh - ll) / 2, sy = vy + drop(Font::BODY_LARGE, Font::BODY);
-    for (int j = 0; j < MAX_HEAD; ++j) {
-      HeadParts &p = head_[j];
-      const bool shown = j < k;
-      const HeadValue *h = shown ? &v.head[pick[j]] : nullptr;
-      show(p.pre, shown && h->pre[0]);
-      show(p.dot, shown && h->dot >= 0);
-      show(p.value, shown);
-      show(p.unit, shown && h->unit[0]);
-      if (!shown) continue;
-      int cx = x;
-      if (h->pre[0]) {
-        const int w = ui::text_width(h->pre, Font::BODY) + 1;
-        box(p.pre, cx, sy, w, lb);
-        ui::set_text(p.pre, h->pre);
-        ui::set_color(p.pre, theme::MUTED);
-        cx += w + ui::px(4) - 1;
-      }
-      if (h->dot >= 0) {
-        const int d = dot_size();
-        box(p.dot, cx, (hh - d) / 2, d, d);
-        fill(p.dot, level_color(h->dot));
-        cx += d + ui::px(5);
-      }
-      const int w = ui::text_width(h->value, Font::BODY_LARGE) + 2;
-      box(p.value, cx, vy, w, ll);
-      ui::set_text(p.value, h->value);
-      ui::set_color(p.value, theme::INK);
-      cx += w;
-      if (h->unit[0]) {
-        box(p.unit, cx + ui::px(3), sy, ui::text_width(h->unit, Font::BODY) + 1, lb);
-        ui::set_text(p.unit, h->unit);
-        ui::set_color(p.unit, theme::MUTED);
-      }
-      x += widths[j] + sp;
     }
   }
 
   int w_ = 0, h_ = 0, rows_ = 1, g_ = 0;
-  bool small_ = false, narrow_ = false;
-  lv_obj_t *name_{};
-  HeadParts head_[MAX_HEAD];
+  bool small_ = false;
   Row row_[2];
 };
 
-// The Room card: the room's values as pills at the top (the core's top bar has its name), then a block per kind of
-// device: its disc, what they are and their end on the first line, Manual / Auto, then the level they run at in Auto
-// before their keys or the target's stepper. Side by side on a wide card, one under the other on a narrow one; where
-// the card is low (a CYD), Manual / Auto go up beside the disc, and last the pills go.
+// The Room card: a block per kind of device, side by side on a wide card, one under the other on a narrow one. Its
+// first line has the disc, what they are and the line of what they are about; Auto's bar and the levels follow, side by
+// side where they fit, else one under the other. Where the card is low (a CYD), the first line goes and the disc stands
+// beside the keys.
 class RoomPanel {
  public:
   void build(lv_obj_t *parent, int w, int h) {
     w_ = w, h_ = h;
-    for (auto &p : pill_) {
-      p.ground = round_block(parent, theme::TRACK);
-      p.dot = round_block(p.ground, theme::TRACK);
-      p.text = dotted(p.ground, Font::BODY, theme::INK);
-    }
     for (int i = 0; i < 2; ++i) {
       block_[i] = ui::block(parent, theme::CARD);
       row_[i].make(block_[i]);
@@ -1543,60 +1505,43 @@ class RoomPanel {
     int n = 0;
     for (const RowView &r : v.rows) n += r.shown;
     const bool side = n == 2 && w_ >= ui::px(560);
-    const int bw = side ? (w_ - g_) / 2 : w_, lb = lh(Font::BODY), ph = lb + 2 * ui::px(4);
-    const bool has_pills = v.pills[0][0] || v.pills[1][0];
+    const int bw = side ? (w_ - g_) / 2 : w_, iw = bw - 2 * pad_;
     const int kn = std::max(ui::mm(6), lh(Font::BODY_LARGE) + ui::px(16));
     const int kt = std::max(lh(Font::BODY_LARGE) + ui::px(10), lh(Font::ICON_SMALL) + ui::px(6));
+    // The first way that fits, with the keys as large as the card has room for, up to a half more.
     struct Try {
-      bool pills, tight;
+      bool tight;
       int kh;
     };
-    const Try tries[] = {{true, false, kn}, {true, true, kn}, {false, true, kn}, {false, true, kt}};
-    Try t = tries[3];
-    for (const Try &c : tries) {
-      const int bh = c.tight ? 2 * pad_ + 2 * c.kh + g_ : 2 * pad_ + 3 * c.kh + 2 * g_;
-      const int need = (c.pills && has_pills ? ph + g_ : 0) + (side || n <= 1 ? bh : n * bh + (n - 1) * g_);
-      if (need <= h_) {
-        t = c;
-        break;
+    const Try tries[] = {{false, kn}, {false, kt}, {true, kt}};
+    bool tight = true;
+    int kh = kt;
+    for (const Try &t : tries) {
+      bool found = false;
+      for (int k = t.tight ? t.kh : t.kh * 3 / 2; k >= t.kh && !found; k -= std::max(1, ui::px(2))) {
+        int need = 0, most = 0;
+        for (const RowView &r : v.rows)
+          if (r.shown) {
+            const int bh = height(r, t.tight, k, iw);
+            need += bh, most = std::max(most, bh);
+          }
+        if ((side || n <= 1 ? most : need + (n - 1) * g_) <= h_) found = true, tight = t.tight, kh = k;
       }
+      if (found) break;
     }
-    // The pills.
-    const bool pills = t.pills && has_pills;
-    int px = 0;
-    for (int i = 0; i < 2; ++i) {
-      Pill &p = pill_[i];
-      const bool on = pills && v.pills[i][0];
-      show(p.ground, on);
-      if (!on) continue;
-      const int in = ui::px(large ? 12 : 9), d = v.pill_dot[i] >= 0 ? dot_size() : 0, dg = d ? d + ui::px(6) : 0;
-      const int pw = std::min(2 * in + dg + ui::text_width(v.pills[i], Font::BODY) + 2, w_ - px);
-      box(p.ground, px, 0, pw, ph);
-      fill(p.ground, ui::color(theme::TRACK));
-      show(p.dot, d > 0);
-      if (d) {
-        box(p.dot, in, (ph - d) / 2, d, d);
-        fill(p.dot, level_color(v.pill_dot[i]));
-      }
-      box(p.text, in + dg, (ph - lb) / 2, std::max(1, pw - 2 * in - dg), lb);
-      ui::set_text(p.text, v.pills[i]);
-      ui::set_color(p.text, theme::INK);
-      px += pw + g_;
-    }
-    // The blocks as high as their lines: on a roomy card their keys grow a half, and the rest stays the page's.
-    const int top = pills ? ph + g_ : 0, room = h_ - top;
-    const int per = side || n <= 1 ? room : (room - (n - 1) * g_) / std::max(1, n);
-    const int kh = t.tight ? t.kh : std::clamp((per - 2 * pad_ - 2 * g_) / 3, t.kh, t.kh * 3 / 2);
-    const int bh = t.tight ? 2 * pad_ + 2 * kh + g_ : 2 * pad_ + 3 * kh + 2 * g_;
-    for (int i = 0, k = 0; i < 2; ++i) {
+    int most = 0;
+    for (const RowView &r : v.rows)
+      if (r.shown) most = std::max(most, height(r, tight, kh, iw));
+    for (int i = 0, k = 0, y = 0; i < 2; ++i) {
       const RowView &r = v.rows[i];
       show(block_[i], r.shown);
       RowLayout l;
       if (r.shown) {
-        const int bx = side ? k * (bw + g_) : 0, by = side ? top : top + k * (bh + g_);
-        box(block_[i], bx, by, bw, bh);
-        row_[i].origin(bx, by);
-        l = block(r, t.tight, kh, bw, bh);
+        const int bh = side ? most : height(r, tight, kh, iw), bx = side ? k * (bw + g_) : 0;
+        box(block_[i], bx, y, bw, bh);
+        row_[i].origin(bx, y);
+        l = block(r, tight, kh, iw);
+        if (!side) y += bh + g_;
         ++k;
       }
       row_[i].paint(r, l);
@@ -1611,43 +1556,47 @@ class RoomPanel {
   bool repeats(tessera::Point p) const { return row_[0].repeats(p) || row_[1].repeats(p); }
 
  private:
-  struct Pill {
-    lv_obj_t *ground{}, *dot{}, *text{};
+  // The words on the keys and their lines in `iw` across, beside the disc where `tight`: one line in large words, one
+  // in small, two in large, two in small.
+  struct Fit {
+    Font font;
+    int lines;
   };
+  Fit fit(const RowView &r, bool tight, int kh, int iw) const {
+    const int kw = tight ? iw - kh - g_ : iw;
+    for (Font f : {Font::BODY_LARGE, Font::BODY})
+      if (Row::keys_w(r, f, kh, g_) <= kw) return {f, 1};
+    if (!r.auto_part() || !r.speeds_n) return {Font::BODY, 1};
+    for (Font f : {Font::BODY_LARGE, Font::BODY})
+      if (std::max(Row::auto_w(r, f, kh), Row::speeds_w(r, f, kh)) <= kw) return {f, 2};
+    return {Font::BODY, 2};
+  }
+  int height(const RowView &r, bool tight, int kh, int iw) const {
+    const int lines = fit(r, tight, kh, iw).lines + (tight ? 0 : 1);
+    return 2 * pad_ + lines * kh + (lines - 1) * g_;
+  }
 
-  // A block's parts, w x h from its top left: the disc, the title and the end on the first line, Manual / Auto under
-  // them (beside the disc where `tight`), the bar and the keys on the last line.
-  RowLayout block(const RowView &r, bool tight, int kh, int w, int h) const {
+  RowLayout block(const RowView &r, bool tight, int kh, int iw) const {
     RowLayout l;
     l.shown = true, l.kh = kh, l.g = g_;
-    const int ix = pad_, iw = w - 2 * pad_, first = pad_, last = h - pad_ - kh;
-    const bool large = Row::modes_w(r, Font::BODY_LARGE) <= iw && Row::keys_w(r, Font::BODY_LARGE, kh, g_) <= iw;
-    l.font = large ? Font::BODY_LARGE : Font::BODY;
-    l.dx = ix, l.dy = first, l.d = kh;
-    const int ew = std::min(Row::end_w(r), iw / 3);
-    if (ew) l.ex = ix + iw - ew, l.ey = first, l.ew = ew;
-    const int after = ix + kh + g_, before = ix + iw - (ew ? ew + g_ : 0);
-    const int mw = std::min(Row::modes_w(r, l.font), std::max(0, before - after));
+    const Fit f = fit(r, tight, kh, iw);
+    l.font = f.font;
+    const int ix = pad_, after = ix + kh + g_;
+    int y = pad_;
+    l.dx = ix, l.dy = y, l.d = kh;
     if (tight) {
-      l.mx = after, l.my = first, l.mw = mw;
-    } else {
-      l.tx = after, l.ty = first + (kh - lh(Font::TITLE)) / 2, l.tw = std::max(0, before - after);
-      l.mx = ix, l.my = (first + kh + last) / 2 - kh / 2, l.mw = std::min(Row::modes_w(r, l.font), iw);
+      place_keys(l, r, after, y, iw - kh - g_, f.lines == 2);
+      return l;
     }
-    // The level they run at in Auto, before the keys.
-    int cx = ix;
-    if (r.bar >= 0) {
-      l.bsw = Bar::seg_w() * 2;
-      l.bx = ix, l.by = last, l.bw = Bar::width(LEVELS, l.bsw), l.bh = kh;
-      cx += l.bw + g_;
-    }
-    l.cx = cx, l.cy = last, l.cw = ix + iw - cx;
-    l.long_value = r.stepper && 2 * kh + 2 * g_ + ui::text_width(r.value_long, Font::TITLE) <= l.cw;
+    const int tw = std::min(ui::text_width(r.title, Font::TITLE) + 2, std::max(0, ix + iw - after));
+    l.tx = after, l.ty = y + (kh - lh(Font::TITLE)) / 2, l.tw = tw;
+    l.rx = after + tw + 2 * g_, l.ry = y + (kh - lh(Font::BODY_LARGE)) / 2, l.rw = std::max(0, ix + iw - l.rx);
+    l.apart = false;
+    place_keys(l, r, ix, y + kh + g_, iw, f.lines == 2);
     return l;
   }
 
   int w_ = 0, h_ = 0, g_ = 0, pad_ = 0;
-  Pill pill_[2];
   lv_obj_t *block_[2]{};
   Row row_[2];
 };
@@ -1682,6 +1631,8 @@ struct Pending {
   void settle(const char *actual) {
     if (at && actual && strcmp(actual, value) == 0) at = 0;
   }
+  // Forgotten at once: a key changed what it stood for (Manual's level, once Auto runs them).
+  void clear() { at = 0; }
   // Gone stale since the last paint: paint again.
   bool expired() {
     if (at && now_past(at, 8000)) {
@@ -1739,7 +1690,7 @@ struct RoomModel : public tessera::InPsram {
   int quality = -1;
   char word[40] = "";
   bool air = false, air_on = false;
-  char air_mode[20] = "", last_auto[20] = "";   // last_auto: the preset Auto goes back to
+  char air_mode[20] = "";
   float air_pct = NAN;
   Modes presets;
   bool hum = false, hum_on = false;
@@ -1747,10 +1698,7 @@ struct RoomModel : public tessera::InPsram {
   int hum_level = 0;
   Modes modes;
   float target = NAN, current = NAN, hmin = 30, hmax = 80;
-  Reading temp, humidity, pm25;
-  bool heat = false;
-  char heat_state[12] = "";
-  float heat_target = NAN;
+  Reading humidity, pm25;
   Pending preset_p, target_p, pct_p, mist_p;
 
   void options(const tessera::TileContext &c) {
@@ -1759,7 +1707,7 @@ struct RoomModel : public tessera::InPsram {
     copy(hum_id, c.options["humidifier"] | "");
     copy(mist_id, c.options["mist_level"] | "");
     chosen = false;
-    for (const char *o : {"quality", "air", "humidifier", "temperature", "humidity", "pm25", "heating"})
+    for (const char *o : {"quality", "air", "humidifier", "humidity", "pm25"})
       if (*(c.options[o] | "")) chosen = true;
   }
   const char *entity() const { return ""; }
@@ -1787,7 +1735,6 @@ struct RoomModel : public tessera::InPsram {
       air_pct = number(a["attributes"]["percentage"]);
       preset_p.settle(air_mode);
       if (std::isfinite(air_pct)) pct_p.settle(std::to_string(static_cast<int>(lroundf(air_pct))).c_str());
-      if (*air_mode && strcasecmp(air_mode, "manual") != 0) copy(last_auto, air_mode);
     }
     JsonObjectConst h = e["humidifier"].as<JsonObjectConst>();
     hum = usable(h);
@@ -1806,14 +1753,9 @@ struct RoomModel : public tessera::InPsram {
       if (std::isfinite(target)) target_p.settle(std::to_string(static_cast<int>(lroundf(target))).c_str());
       mist_p.settle(std::to_string(hum_level).c_str());
     }
-    temp.read(e["temperature"].as<JsonObjectConst>(), "\xC2\xB0" "C");
     humidity.read(e["humidity"].as<JsonObjectConst>(), "%");
     if (!humidity.has()) humidity.v = current;
     pm25.read(e["pm25"].as<JsonObjectConst>(), "");
-    JsonObjectConst ht = e["heating"].as<JsonObjectConst>();
-    heat = usable(ht);
-    copy(heat_state, ht["state"] | "");
-    heat_target = number(ht["attributes"]["target"]);
   }
   bool expired() { return preset_p.expired() | target_p.expired() | pct_p.expired() | mist_p.expired(); }
 
@@ -1832,10 +1774,9 @@ struct RoomModel : public tessera::InPsram {
     if (word[0]) return say(p, word);
     return p->text(CALCULATED[quality]);
   }
-  std::string facts(const tessera::Plugin *p, bool with_humidity) const {
+  std::string facts(const tessera::Plugin *p) const {
     std::string line;
-    if (temp.has()) join(line, fixed(temp.v, 1) + " " + temp.unit);
-    if (with_humidity && humidity.has()) join(line, fixed(humidity.v, 0) + " %");
+    if (humidity.has()) join(line, fixed(humidity.v, 0) + " %");
     if (pm25.has()) join(line, fill(p, "pm25_value", "n", fixed(pm25.v, 0) + " " + pm_unit(pm25.unit)));
     return line;
   }
@@ -1847,20 +1788,20 @@ struct RoomModel : public tessera::InPsram {
     n = presets.n;
   }
 
+  // The face of every tile, where the tile has no room for the rows (one cell).
   void tile(TileView &v, const tessera::Plugin *p, const char *title) const {
     if (!chosen) return copy(v.note, p->text("choose_room"));
     copy(v.title, *title ? title : name);
     v.icon = ICON_HOME;
     v.disc = air || hum ? (running() ? Disc::ON : Disc::OFF) : Disc::NONE;
-    // The air quality in its words with its dot under the name; without it, the temperature and the humidity.
+    // The air quality in its words with its dot under the name; without it, the humidity and PM2.5.
     std::string state = quality_word(p);
     v.state_dot = state.empty() ? -1 : quality;
-    if (state.empty()) state = facts(p, true);
+    if (state.empty()) state = facts(p);
     copy(v.state, state);
     std::string brief = state;
-    if (quality >= 0 && temp.has()) join(brief, fixed(temp.v, 1) + " " + temp.unit);
+    if (quality >= 0 && humidity.has()) join(brief, fixed(humidity.v, 0) + " %");
     copy(v.brief, brief);
-    if (temp.has()) v.stat(fixed(temp.v, 1), temp.unit, p->text("temperature"));
     if (humidity.has()) v.stat(fixed(humidity.v, 0), "%", p->text("humidity"));
     if (pm25.has()) v.stat(fixed(pm25.v, 0), pm_unit(pm25.unit), p->text("pm25"), Tone::NORMAL, pm25_level(pm25.v));
     if (air && air_on) v.level(level(), LEVELS, fill(p, "air_mode", "mode", say(p, preset())));
@@ -1868,11 +1809,6 @@ struct RoomModel : public tessera::InPsram {
     if (hum && hum_on && hum_manual()) v.level(mist(), LEVELS, fill(p, "humidity_mode", "mode", say(p, hum_mode)));
     else if (hum && hum_on && std::isfinite(wanted()))
       v.stat(fixed(wanted(), 0), "%", fill(p, "humidity_mode", "mode", say(p, hum_mode)));
-    if (heat && std::isfinite(heat_target)) {
-      const std::string key = std::string("heating_") + heat_state;
-      std::string word = p->text(key.c_str());
-      v.stat(fixed(heat_target, 1), temp.unit, word.empty() ? std::string(heat_state) : word);
-    }
     // The air's modes, and in Manual its levels.
     if (air) {
       presets_as(v.chips, v.chips_n, p);
@@ -1881,77 +1817,61 @@ struct RoomModel : public tessera::InPsram {
     }
   }
 
-  // The room as rows (the tile from two cells, the card): the values on the name's line and as the card's pills, the
-  // purifiers' row and the humidifiers'.
-  void room(RoomView &v, const tessera::Plugin *p, const char *title) const {
-    copy(v.title, *title ? title : name);
-    const std::string word = quality_word(p);
-    // On the name's line: the temperature first; the air quality and the humidity where the rows have no end to say
-    // them; PM2.5; the heating.
-    if (temp.has()) v.add("", fixed(temp.v, 1), temp.unit);
-    if (air && !word.empty()) v.add("", word, "", quality, true);
-    if (humidity.has()) v.add("", fixed(humidity.v, 0), "%", -1, hum);
-    if (pm25.has()) v.add(p->text("pm25"), fixed(pm25.v, 0), pm_unit(pm25.unit));
-    if (heat && std::isfinite(heat_target)) {
-      const std::string key = std::string("heating_") + heat_state;
-      std::string w = p->text(key.c_str());
-      v.add(w.empty() ? std::string(heat_state) : w, fixed(heat_target, 1), temp.unit);
-    }
-    std::string pill;
-    if (temp.has()) join(pill, fixed(temp.v, 1) + " " + temp.unit);
-    if (humidity.has()) join(pill, fixed(humidity.v, 0) + " %");
-    copy(v.pills[0], pill);
-    if (pm25.has()) {
-      copy(v.pills[1], fill(p, "pm25_value", "n", fixed(pm25.v, 0)));
-      v.pill_dot[1] = pm25_level(pm25.v);
-    }
-    // The purifiers: Manual's levels, or Auto's presets with the level they run at; the air quality at the end.
+  // The room as rows (the tile from two cells, the card): the purifiers' row and the humidifiers', each with the line
+  // of what it is about. What was picked stays lit while they are off; the level Auto runs them at is pale.
+  void room(RoomView &v, const tessera::Plugin *p) const {
     if (air) {
       RowView &r = v.rows[0];
-      r.shown = true, r.on = air_on, r.icon = ICON_PURIFIER, r.manual = air_manual();
+      r.shown = true, r.on = air_on, r.icon = ICON_PURIFIER;
       copy(r.title, p->text("purifiers"));
-      copy(r.modes[0].label, say(p, "Manual"));
-      copy(r.modes[1].label, p->text("mode_auto"));
-      r.modes[0].on = air_on && r.manual, r.modes[1].on = air_on && !r.manual;
-      if (r.manual) {
-        r.keys_n = speed_keys(r.keys, LEVELS, level(), air_on, true);
-      } else {
-        for (int k = 0; k < presets.n && r.keys_n < MAX_CHIPS; ++k) {
-          if (strcasecmp(presets.v[k], "manual") == 0) continue;
-          Chip &c = r.keys[r.keys_n++];
-          copy(c.label, say(p, presets.v[k]));
-          c.on = air_on && strcmp(presets.v[k], preset()) == 0;
-        }
-        if (air_on) r.bar = std::max(0, level());
+      const std::string word = quality_word(p);
+      copy(r.read.label, p->text("quality"));
+      copy(r.read.value, word);
+      r.read.dot = word.empty() ? -1 : quality;
+      if (pm25.has()) {
+        copy(r.read.pre, p->text("pm25"));
+        copy(r.read.value2, fixed(pm25.v, 0));
+        copy(r.read.unit2, pm_unit(pm25.unit));
       }
-      copy(r.end, word);
-      r.end_dot = word.empty() ? -1 : quality;
+      copy(r.tag, p->text("mode_auto"));
+      const bool manual = air_manual();
+      for (int k = 0; k < presets.n && r.autos_n < MAX_CHIPS; ++k) {
+        if (strcasecmp(presets.v[k], "manual") == 0) continue;
+        Chip &c = r.autos[r.autos_n++];
+        copy(c.label, say(p, presets.v[k]));
+        c.on = !manual && strcmp(presets.v[k], preset()) == 0;
+      }
+      levels(r, level(), manual);
     }
-    // The humidifiers: Manual's levels (with the room's Mist level), or Auto's target with the level they run at; the
-    // humidity at the end.
     if (hum) {
       RowView &r = v.rows[1];
-      r.shown = true, r.on = hum_on, r.manual = hum_manual();
+      r.shown = true, r.on = hum_on;
       r.icon = hum_on || !ui::covers(ui::icon(ICON_HUMIDIFIER_OFF), Font::ICON) ? ICON_HUMIDIFIER : ICON_HUMIDIFIER_OFF;
       copy(r.title, p->text("humidifiers"));
-      copy(r.modes[0].label, say(p, "Manual"));
-      copy(r.modes[1].label, p->text("mode_auto"));
-      r.modes[0].on = hum_on && r.manual, r.modes[1].on = hum_on && !r.manual;
-      if (r.manual) {
-        if (*mist_id) r.keys_n = speed_keys(r.keys, LEVELS, mist(), hum_on, true);
-      } else {
-        r.stepper = std::isfinite(wanted());
-        if (r.stepper) {
-          copy(r.value, fixed(wanted(), 0) + " %");
-          copy(r.value_long, fill(p, "target_n", "n", fixed(wanted(), 0)));
-        }
-        if (hum_on) r.bar = std::clamp(mist(), 0, LEVELS);
+      if (humidity.has()) copy(r.read.label, p->text("humidity")), copy(r.read.value, fixed(humidity.v, 0) + " %");
+      copy(r.tag, p->text("mode_auto"));
+      const bool manual = hum_manual();
+      r.stepper = std::isfinite(wanted());
+      if (r.stepper) {
+        copy(r.target.label, fixed(wanted(), 0) + " %");
+        copy(r.target_long, fill(p, "target_n", "n", fixed(wanted(), 0)));
+        r.target.on = !manual;
       }
-      if (humidity.has()) copy(r.end_label, p->text("humidity")), copy(r.end, fixed(humidity.v, 0) + " %");
+      // Manual's levels are the room's Mist level: without it, no keys for them.
+      if (*mist_id) levels(r, mist(), manual);
+    }
+  }
+  // The levels 1 to 4 of a row: lit where Manual was picked at one, pale where Auto runs them at one.
+  static void levels(RowView &r, int at, bool manual) {
+    r.speeds_n = LEVELS;
+    for (int k = 0; k < LEVELS; ++k) {
+      copy(r.speeds[k].label, std::to_string(k + 1));
+      r.speeds[k].on = manual && at == k + 1;
+      r.speeds[k].soft = r.on && !manual && at == k + 1;
     }
   }
 
-  // The presets of the room's fan by what they are: Manual, the one Auto goes back to, Auto's k-th.
+  // The presets of the room's fan by what they are: Manual, Auto's k-th.
   const char *preset_named(const char *word) const {
     for (int k = 0; k < presets.n; ++k)
       if (strcasecmp(presets.v[k], word) == 0) return presets.v[k];
@@ -1961,11 +1881,6 @@ struct RoomModel : public tessera::InPsram {
     for (int k = 0, i = 0; k < presets.n; ++k)
       if (strcasecmp(presets.v[k], "manual") != 0 && i++ == index) return presets.v[k];
     return "";
-  }
-  const char *auto_preset() const {
-    if (*last_auto && *preset_named(last_auto)) return preset_named(last_auto);
-    if (*preset_named("normal")) return preset_named("normal");
-    return auto_at(0);
   }
   // The humidifier's mode by what it is ("manual", "auto"), as Home Assistant names it.
   const char *mode_named(const char *word) const {
@@ -1981,6 +1896,23 @@ struct RoomModel : public tessera::InPsram {
     if (tessera::action("fan.set_percentage", air_id, d.as<JsonVariantConst>()))
       pct_p.set(std::to_string(level * 100 / LEVELS).c_str());
   }
+  // Manual at a level: in Auto, the preset and the speed in one action, as a speed alone holds only for a while there.
+  void manual_at(int level) {
+    const char *manual = preset_named("manual");
+    if (air_manual() || !*manual) return set_level(level);
+    JsonDocument d;
+    d["preset_mode"] = manual;
+    d["percentage"] = level * 100 / LEVELS;
+    if (tessera::action("fan.turn_on", air_id, d.as<JsonVariantConst>())) {
+      preset_p.set(manual);
+      pct_p.set(std::to_string(level * 100 / LEVELS).c_str());
+    }
+  }
+  // Auto: the level shown is Auto's from now on, never the Manual level a key just set.
+  void to_auto() {
+    tessera::wish(hum_id, Wish::HUMIDIFIER_MODE, mode_named("auto"));
+    mist_p.clear();
+  }
   // Manual's level of the humidifiers: the room's Mist level (Room Climate 0.6.3).
   void set_mist(int level) {
     JsonDocument d;
@@ -1988,34 +1920,33 @@ struct RoomModel : public tessera::InPsram {
     if (tessera::action("number.set_value", mist_id, d.as<JsonVariantConst>())) mist_p.set(std::to_string(level).c_str());
   }
 
-  // A key of a row: 0 the purifiers, 1 the humidifiers.
+  // A key of a row: 0 the purifiers, 1 the humidifiers. An Auto mode or the target picks Auto, a level picks Manual.
   void act(int row, int control, int index) {
     if (row == 0 && air) {
-      if (control == ROW_POWER) {
-        power(air_id, air_on);
-      } else if (control == ROW_MODE) {
-        // Auto goes back to the preset it was last in: Normal the first time.
-        if (index == 0 && *preset_named("manual")) act_preset(air_id, preset_named("manual"), preset_p);
-        else if (index == 1 && (air_manual() || !air_on)) act_preset(air_id, auto_preset(), preset_p);
-      } else if (control == ROW_KEY) {
-        if (air_manual()) {
-          if (index < LEVELS) set_level(index + 1);
-        } else if (*auto_at(index)) {
-          act_preset(air_id, auto_at(index), preset_p);
-        }
-      }
+      if (control == ROW_POWER) power(air_id, air_on);
+      else if (control == ROW_AUTO) act_preset(air_id, auto_at(index), preset_p), pct_p.clear();
+      else if (control == ROW_SPEED && index < LEVELS) manual_at(index + 1);
     } else if (row == 1 && hum) {
-      if (control == ROW_POWER) power(hum_id, hum_on);
-      else if (control == ROW_MODE) tessera::wish(hum_id, Wish::HUMIDIFIER_MODE, mode_named(index == 0 ? "manual" : "auto"));
-      else if (control == ROW_MINUS || control == ROW_PLUS) step_target(control == ROW_PLUS ? 1 : -1);
-      else if (control == ROW_KEY && hum_manual() && *mist_id && index < LEVELS) set_mist(index + 1);
+      if (control == ROW_POWER) {
+        power(hum_id, hum_on);
+      } else if (control == ROW_AUTO) {
+        if (hum_manual() || !hum_on) to_auto();
+      } else if (control == ROW_MINUS || control == ROW_PLUS) {
+        if (hum_manual()) to_auto();
+        step_target(control == ROW_PLUS ? 1 : -1);
+      } else if (control == ROW_SPEED && *mist_id && index < LEVELS) {
+        set_mist(index + 1);   // the room's Mist level: Room Climate goes to Manual at it
+      }
     }
   }
   // A key of the face of every tile, where a tile is too small for the rows: the air's presets and Manual's levels.
   void act_face(int control, int index) {
     if (!air) return;
-    if (control == CHIP && index < presets.n) act_preset(air_id, presets.v[index], preset_p);
-    else if (control == SPEED && index >= 1 && index <= LEVELS) set_level(index);
+    if (control == CHIP && index < presets.n) {
+      act_preset(air_id, presets.v[index], preset_p);
+      if (strcasecmp(presets.v[index], "manual") != 0) pct_p.clear();
+    }
+    else if (control == SPEED && index >= 1 && index <= LEVELS) manual_at(index);
   }
   void step_target(int dir) {
     const float now = wanted();
@@ -2458,7 +2389,7 @@ class RoomTile : public tessera::Tile {
   void paint() {
     ui::set_card_color(CardColor::NONE);
     RoomView v;
-    if (model_.chosen) model_.room(v, plugin_, title_);
+    if (model_.chosen) model_.room(v, plugin_);
     in_rows_ = rows_.paint(v);   // with nothing chosen it has no rows: it hides its parts
     if (in_rows_) return face_.hide();
     TileView t;
@@ -2503,7 +2434,7 @@ class RoomCard : public tessera::Card {
  private:
   void paint() {
     RoomView v;
-    model_.room(v, plugin_, "");
+    model_.room(v, plugin_);
     panel_.paint(v);
   }
 
