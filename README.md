@@ -1,60 +1,158 @@
 # Room Climate
 
-A room's air and humidity on your wall: its air quality in the words of its source, its humidity and PM2.5,
-and how its purifiers and humidifiers run. A purifier and a humidifier get a tile of their own too. A tap opens
-a card with keys: on and off, the modes, the speed or the target.
+> **The Room tile needs Room Climate 0.6.4 or newer in Home Assistant.** The Purifier and Humidifier tiles work
+> with any purifier and any humidifier, also without Room Climate.
 
-Made for [Room Climate](https://github.com/tuct/room-climate-ha), the Home Assistant integration that runs a room's
-purifiers and humidifiers together. The Purifier and Humidifier tiles also work with any purifier (a `fan` entity) and
-any humidifier (a `humidifier` entity), without Room Climate.
+**A room's air quality and humidity on your Tessera screen, with keys for its purifiers and humidifiers.**
 
-## The tiles
+![Room Climate on three Tessera screens: a room with its air quality, Auto in Quiet, the speeds 1 to 4 and a humidity target of 50 %](store.png)
 
-They look like Tessera's own tiles: the icon in its disc at the left, the name and the state beside it. The modes
-and levels are bars of keys, as Tessera's mode bar, and a level is a bar of four segments. A tap on a tile opens its
-card; a tap on a key does what the key says.
+This plugin is for [Tessera](https://github.com/MaxGramser/homeassistant_espscreen), the ESP32 touch screens for
+Home Assistant. It is made for [Room Climate](https://github.com/tuct/room-climate-ha), the Home Assistant
+integration that runs the purifiers and humidifiers of a room together.
 
-- **Room**: a Room Climate room, from 1 x 1 to 4 x 4.
-  - On one cell, the tile shows the air quality with its dot. The words come from the room's AQI source, never a
-    number.
-  - From two cells, the tile has one row for the purifiers and one row for the humidifiers. A line above each row
-    shows the air quality and PM2.5, or the humidity.
-  - Each row starts with the disc. A tap on the disc turns the room's control of these devices on or off.
-  - Then comes the Auto bar: Quiet, Normal and Fast for the purifiers, or the target for the humidifiers. A key in the
-    Auto bar sets Auto. The - and + keys change the target in steps of 5 %.
-  - Then come the levels 1 to 4. A level key sets Manual at that level. The humidifier levels need the room's
-    **Mist level** (Room Climate 0.6.3).
-  - The key that you picked is lit. In Auto, the level that the devices run at is pale. When the devices are off,
-    the row is faded.
-  - The card has the same rows, with one block for each row.
-  - All data comes from the room's own entities. The own modes of a device (Sleep), its levels (1 to 9 on some
-    humidifiers) and its warm mist are on the tile of that device.
-- **Purifier**: the mode in the state. The values are PM2.5, with the air quality as a word and its dot, the speed
-  and the filter, which turns red under 10 %. The keys are its presets and its speeds: lit in Manual, pale where the
-  purifier picks its speed itself. A tap on the disc turns it on and off.
-- **Humidifier**: the mode and what it is doing in the state, or *Tank empty* in red. The values are the humidity,
-  the target, the temperature and the mist level. The keys are its modes, and its mist levels where it has a fan for
-  them (a Levoit on ESPHome). A tap on the disc turns it on and off. The card adds the target.
+The plugin adds three tiles:
+
+- **Room:** the air quality and the humidity of a Room Climate room, with keys for its purifiers and humidifiers.
+- **Purifier:** one purifier, with its PM2.5, speed, filter, modes and speeds.
+- **Humidifier:** one humidifier, with its humidity, target, modes and mist levels.
+
+A tap on a key changes the device at once. A tap on a tile opens its card, with more space for the same keys.
+
+[What it shows](#what-it-shows) · [Requirements](#requirements) · [Set up](#set-up) · [Use](#use) ·
+[Good to know](#good-to-know) · [Changelog](CHANGELOG.md)
+
+## What it shows
+
+### The Room tile
+
+![Room tiles in three sizes on a 10-inch screen: 1 x 1 with the air quality and humidity, 3 x 1 with the two rows side by side, and two larger tiles with the rows one above the other](images/room-tiles.png)
+
+The Room tile shows one row for the air and one row for the humidity. It has sizes from 1 x 1 to 4 x 4.
+
+- **1 x 1:** the room's name, its air quality with its coloured dot, and its humidity.
+- **Larger:** a row for the purifiers and a row for the humidifiers. A wide tile puts the rows side by side.
+- **The air row:** the air quality and PM2.5, then Auto with Quiet, Normal and Fast, then the speeds 1 to 4.
+- **The humidity row:** the humidity, then Auto with the target and its - and + keys, then the mist levels 1 to 4.
+
+The air quality is a word from the room's AQI source, for example *Good* or *Moderate*. It is never a number.
+
+### The Room card
+
+![The card of a bedroom: one block for the air purifiers and one block for the humidifiers, side by side](images/room-card.png)
+
+A tap on a Room tile opens its card. The card has one block for the purifiers and one block for the humidifiers.
+
+### The Purifier and Humidifier tiles
+
+![Purifier and Humidifier tiles: a Core 300S in Auto at speed 2, a Vital 200S with its filter at 6 % in red, an office purifier in Manual at speed 3, and a Classic 300S humidifier in Auto](images/device-tiles.png)
+
+- **Purifier:** its mode, PM2.5 with the air quality word, its speed and its filter. The filter turns red below 10 %.
+  The keys are its presets and its speeds. Sizes from 1 x 1 to 3 x 3.
+- **Humidifier:** its mode and what it does, or *Tank empty* in red. It shows the humidity, the target, the
+  temperature and the mist level. The keys are its modes, and its mist levels when it has them. Sizes from 1 x 1 to
+  3 x 3.
+
+### On every screen
+
+![The Room tile on a square 4-inch screen, in light mode and in dark mode](images/small-screen.png)
+
+The tiles work on every Tessera screen, from the small square screens to the 10-inch screens, in light mode and in
+dark mode.
+
+## Requirements
+
+- A Tessera screen with ESPHome 2026.6.2 or newer. The plugin uses approximately 40 KB of flash.
+- For the Room tile: [Room Climate](https://github.com/tuct/room-climate-ha) 0.6.4 or newer in Home Assistant.
+  - Room Climate 0.6.3 adds the **Mist level** that the humidity keys 1 to 4 set.
+  - Room Climate 0.6.4 gives the speed that the room runs at. With an older version, the tile shows the level that
+    the air quality asks for.
+- For the Purifier tile: a `fan` entity. For the Humidifier tile: a `humidifier` entity.
+- The screen must have the right to perform Home Assistant actions. Tessera turns this on for the screens that it
+  set up.
 
 ## Set up
 
-1. In Home Assistant, give the screen the right to perform actions: Settings, Devices & services, ESPHome, the
-   screen's **Configure**, then **Allow the device to perform Home Assistant actions**. Tessera turns this on for the
-   screens it set up.
-2. Add the plugin to a screen in Tessera. The screen builds once.
-3. In Layout, place a **Room**, **Purifier** or **Humidifier** tile from the library's Plugins group.
-4. For a Room: in the inspector, **Fill from a device** and choose the room's device (it has the room's name). That
-   fills the air quality, the room's fan, humidifier and mist level, and its sensors. Room Climate 0.5.0 or newer
-   (four levels); its 0.6.3 adds the **Mist level** that Manual's humidity keys set.
-5. For a Purifier or a Humidifier: choose its fan or humidifier entity, then **Fill from a device** with the same
-   device for its PM2.5, air quality and filter, or its tank, temperature and mist level.
+1. For the Room tile, install [Room Climate](https://github.com/tuct/room-climate-ha) in Home Assistant.
+2. In Room Climate, make a room and add its purifiers and humidifiers.
+3. In Home Assistant, go to **Settings**, **Devices & services**, **ESPHome**.
+4. On the screen's entry, select **Configure**.
+5. Turn on **Allow the device to perform Home Assistant actions**.
+6. In the Tessera app, add **Room Climate** to the screen.
+7. Wait until the screen is built and installed. This occurs one time.
+8. In **Layout**, open the **Plugins** group of the library.
+9. Put a **Room**, **Purifier** or **Humidifier** tile on a page.
+10. For a Room tile: in the inspector, select **Fill from a device**, then the room's device.
+11. For a Purifier or a Humidifier tile: select its `fan` or `humidifier` entity first.
+12. Then select **Fill from a device**, then the same device.
+
+The room's device has the name of the room. **Fill from a device** fills all the options of the tile: the air
+quality, the room's fan and humidifier, the mist level and the sensors.
+
+## Use
+
+### The Room tile and card
+
+| You tap | Result |
+|---------|--------|
+| The disc at the start of a row | The room's control of these devices goes on or off. |
+| **Quiet**, **Normal** or **Fast** | The purifiers go to Auto with this profile. |
+| A speed **1** to **4** | The purifiers go to Manual at this speed. |
+| **Auto** in the humidity row | The humidifiers go to Auto. |
+| **-** or **+** | The target goes down or up by 5 %. In Manual, the humidifiers also go to Auto. |
+| A mist level **1** to **4** | The humidifiers go to Manual at this mist level. |
+| The tile, not on a key | The card opens. |
+
+- **A lit key** is what you selected: the profile in Auto, or the speed in Manual.
+- **A pale key** is the speed that the room runs at in Auto.
+- **A faded row** shows that the devices of this row are off.
+
+### The speed in Auto
+
+In Auto, Room Climate gives the room a level from 1 to 4 for its air quality. The profile sets the highest speed:
+
+| Level | Fast | Normal | Quiet |
+|-------|------|--------|-------|
+| 1 | 1 | 1 | 1 |
+| 2 | 2 | 2 | 2 |
+| 3 | 3 | 3 | 2 |
+| 4 | 4 | 3 | 2 |
+
+The tile shows this speed as a pale key. Each purifier then runs at the matching speed of its own range.
+
+### The Purifier and Humidifier tiles
+
+| You tap | Result |
+|---------|--------|
+| The disc | The device goes on or off. |
+| A mode or a preset | The device goes to this mode. |
+| A speed or a mist level | The device runs at this speed or mist level. |
+| The tile, not on a key | The card opens. The Humidifier card also has the target. |
+
+A speed key is lit in Manual. It is pale when the device selects its speed itself.
 
 ## Good to know
 
-- The tiles read Home Assistant's entities through the Tessera app and change them with Home Assistant's own actions
-  (`fan.turn_on`, `fan.set_preset_mode`, `fan.set_percentage`, `humidifier.set_mode`, `humidifier.set_humidity`,
-  `number.set_value` for a room's mist level, and so on). Nothing leaves your home.
-- On and off and a humidifier's mode show at once. A preset, a speed and a target show at once too, and go back when
-  Home Assistant does not take them within a few seconds.
-- A purifier's AQI may be its level 1 to 4 (the Levoit units) or an index of 0 to 500. Without an AQI sensor the word
-  comes from PM2.5: very good below 12, good below 35, moderate below 55, poor above.
+- The tiles read the entities of Home Assistant through the Tessera app. All data stays in your home.
+- The keys use the actions of Home Assistant, for example `fan.turn_on`, `fan.set_preset_mode`,
+  `fan.set_percentage`, `humidifier.set_mode`, `humidifier.set_humidity` and `number.set_value`.
+- On, off and a humidifier's mode show at once. A preset, a speed and a target also show at once. They go back when
+  Home Assistant does not accept them within a few seconds.
+- The Room tile uses only the room's own entities. The modes of a device (for example Sleep), its own levels (1 to 9
+  on some humidifiers) and its warm mist are on the tile of that device.
+- A purifier's AQI can be a level from 1 to 4 (the Levoit units) or an index from 0 to 500. Without an AQI sensor,
+  the word comes from PM2.5: *Very good* below 12, *Good* below 35, *Moderate* below 55, *Poor* above.
+
+## Related projects
+
+- [Room Climate](https://github.com/tuct/room-climate-ha): the Home Assistant integration that runs the rooms.
+- [Levoit ESPHome](https://github.com/tuct/levoit-esphome-ha): Levoit purifiers and humidifiers on ESPHome.
+- [Tessera](https://github.com/MaxGramser/homeassistant_espscreen): the ESP32 touch screens for Home Assistant.
+
+## Support
+
+Do you like this plugin? [Support me on Ko-fi](https://ko-fi.com/P4P721ETB5).
+
+## License
+
+MIT. Refer to [LICENSE](LICENSE).
