@@ -1,28 +1,42 @@
-# Room Climate
+![Room Climate icon: a house with a drop of water](images/icon.png)
 
-> **The Room tile needs Room Climate 0.6.4 or newer in Home Assistant.** The Purifier and Humidifier tiles work
-> with any purifier and any humidifier, also without Room Climate.
+# Room Climate for Tessera
 
-**A room's air quality and humidity on your Tessera screen, with keys for its purifiers and humidifiers.**
+**A room's air quality and humidity on your wall, at a glance.**\
+Keys for its purifiers and humidifiers: on and off, Auto or Manual, the speed and the target.
 
 ![Room Climate on three Tessera screens: a room with its air quality, Auto in Quiet, the speeds 1 to 4 and a humidity target of 50 %](store.png)
 
-This plugin is for [Tessera](https://github.com/MaxGramser/homeassistant_espscreen), the ESP32 touch screens for
-Home Assistant. It is made for [Room Climate](https://github.com/tuct/room-climate-ha), the Home Assistant
-integration that runs the purifiers and humidifiers of a room together.
+A plugin for [Tessera](https://github.com/MaxGramser/homeassistant_espscreen), the ESP32 touch screens for Home
+Assistant. It is made for [Room Climate](https://github.com/tuct/room-climate-ha), the Home Assistant integration
+that runs the purifiers and humidifiers of a room together.
 
-The plugin adds three tiles:
+**Status: 0.3.0, beta: the Room tile and card from the new design, with the speed that the room runs at.** The Room
+tile needs Room Climate 0.6.4 or newer. The Purifier and Humidifier tiles work with any purifier and any humidifier,
+also without Room Climate. [Changes, version by version](CHANGELOG.md)
 
-- **Room:** the air quality and the humidity of a Room Climate room, with keys for its purifiers and humidifiers.
-- **Purifier:** one purifier, with its PM2.5, speed, filter, modes and speeds.
-- **Humidifier:** one humidifier, with its humidity, target, modes and mist levels.
+[![Tessera plugin](https://img.shields.io/badge/Tessera-plugin-41BDF5)](https://github.com/MaxGramser/homeassistant_espscreen)
+[![Room Climate 0.6.4 or newer](https://img.shields.io/badge/Room%20Climate-%E2%89%A5%200.6.4-18BCF2)](#requirements)
+[![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftuct%2Ftessera-room-climate%2Fmain%2Ftessera-plugin.yaml&query=%24.version&label=version&color=0E8F8A)](CHANGELOG.md)
+[![License](https://img.shields.io/github/license/tuct/tessera-room-climate?color=6B7A83)](LICENSE)
 
-A tap on a key changes the device at once. A tap on a tile opens its card, with more space for the same keys.
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P4P721ETB5)
 
-[What it shows](#what-it-shows) · [Requirements](#requirements) · [Set up](#set-up) · [Use](#use) ·
+[Features](#features) · [Requirements](#requirements) · [Set up](#set-up) · [Use](#use) ·
 [Good to know](#good-to-know) · [Changelog](CHANGELOG.md)
 
-## What it shows
+The plugin adds three tiles to a Tessera screen:
+
+- **[Room](#the-room-tile):** the air quality and the humidity of a Room Climate room, with keys for its purifiers
+  and humidifiers.
+- **[Purifier](#the-purifier-and-humidifier-tiles):** one purifier, with its PM2.5, speed, filter, modes and speeds.
+- **[Humidifier](#the-purifier-and-humidifier-tiles):** one humidifier, with its humidity, target, modes and mist
+  levels.
+
+A tap on a key changes the device at once. A tap on a tile opens its card, with more space for the same keys.
+Everything runs between the screen and Home Assistant, without a cloud.
+
+## Features
 
 ### The Room tile
 
@@ -148,10 +162,6 @@ A speed key is lit in Manual. It is pale when the device selects its speed itsel
 - [Room Climate](https://github.com/tuct/room-climate-ha): the Home Assistant integration that runs the rooms.
 - [Levoit ESPHome](https://github.com/tuct/levoit-esphome-ha): Levoit purifiers and humidifiers on ESPHome.
 - [Tessera](https://github.com/MaxGramser/homeassistant_espscreen): the ESP32 touch screens for Home Assistant.
-
-## Support
-
-Do you like this plugin? [Support me on Ko-fi](https://ko-fi.com/P4P721ETB5).
 
 ## License
 
