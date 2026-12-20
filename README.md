@@ -11,9 +11,9 @@ A plugin for [Tessera](https://github.com/MaxGramser/homeassistant_espscreen), t
 Assistant. It is made for [Room Climate](https://github.com/tuct/room-climate-ha), the Home Assistant integration
 that runs the purifiers and humidifiers of a room together.
 
-**Status: 0.4.0, beta: the Room tile shows the air quality as a bar, and warnings for offline devices, the filter and
-the tank.** The Room tile needs Room Climate 0.6.4 or newer, and 0.6.5 or newer for the warnings. The Purifier and Humidifier tiles work with any purifier and any humidifier,
-also without Room Climate. [Changes, version by version](CHANGELOG.md)
+**Status: 0.5.0, beta: the Room card shows each purifier and humidifier of the room, and the room's sensors.** The
+Room tile needs Room Climate 0.6.4 or newer, 0.6.5 or newer for the warnings, and 0.6.6 or newer for the devices on the
+card. The Purifier and Humidifier tiles work with any purifier and any humidifier, also without Room Climate. [Changes, version by version](CHANGELOG.md)
 
 [![Tessera plugin](https://img.shields.io/badge/Tessera-plugin-41BDF5)](https://github.com/MaxGramser/homeassistant_espscreen)
 [![Room Climate 0.6.4 or newer](https://img.shields.io/badge/Room%20Climate-%E2%89%A5%200.6.4-18BCF2)](#requirements)
@@ -70,9 +70,23 @@ The warnings need Room Climate 0.6.5 or newer. With an older version, the tile s
 
 ### The Room card
 
-![The card of a bedroom: one block for the air purifiers and one block for the humidifiers, side by side](images/room-card.png)
+![The card of a living room on a 10-inch screen: the sensors at the top, then a block for the purifiers and a block for the humidifiers, each with its keys and its devices. Adjacent to it, the same card on a 4.3-inch screen, and the list of all purifiers](images/room-card.png)
 
 A tap on a Room tile opens its card. The card has one block for the purifiers and one block for the humidifiers.
+
+- **Each block** shows the line of the Room tile, then the disc with the keys.
+- **The devices:** under the keys, each device of the block has a row. The row has a power key, the name and what the
+  device does, for example "Auto · speed 1 · filter 64 %".
+- **A warning** shows at the end of the row, in orange or red: "Replace filter (8 %)", "Offline", "Tank missing" or
+  "Water empty".
+- **Many devices:** when the block has no room for all devices, it shows the first devices and a row "+3 more". On a
+  small screen, the block shows only the row "4 devices". A tap on this row shows all devices of the block.
+- **The sensors:** a tall card shows the room's sensors above the blocks. Each sensor type has its value, the number
+  of sensors that it combines, and their minimum and maximum. When some sensors have no room, a tap on the head of the
+  sensors shows all of them. A medium card shows only the head of the sensors. A small card does not show the
+  sensors.
+
+The devices on the card need Room Climate 0.6.6 or newer. With an older version, the card shows no devices.
 
 ### The Purifier and Humidifier tiles
 
@@ -93,13 +107,15 @@ dark mode.
 
 ## Requirements
 
-- A Tessera screen with ESPHome 2026.6.2 or newer. The plugin uses approximately 40 KB of flash.
+- A Tessera screen with ESPHome 2026.6.2 or newer. The plugin uses approximately 55 KB of flash.
 - For the Room tile: [Room Climate](https://github.com/tuct/room-climate-ha) 0.6.4 or newer in Home Assistant.
   - Room Climate 0.6.3 adds the **Mist level** that the humidity keys 1 to 4 set.
   - Room Climate 0.6.4 gives the speed that the room runs at. With an older version, the tile shows the level that
     the air quality asks for.
   - Room Climate 0.6.5 gives the problems of the devices: offline, filter, tank missing and tank empty. With an
     older version, the tile shows no warnings.
+  - Room Climate 0.6.6 gives each device of the room: its name, its mode, its speed and its filter. With an older
+    version, the card shows no devices.
 - For the Purifier tile: a `fan` entity. For the Humidifier tile: a `humidifier` entity.
 - The screen must have the right to perform Home Assistant actions. Tessera turns this on for the screens that it
   set up.
@@ -120,7 +136,8 @@ dark mode.
 12. Then select **Fill from a device**, then the same device.
 
 The room's device has the name of the room. **Fill from a device** fills all the options of the tile: the air
-quality, the room's fan and humidifier, the mist level and the sensors.
+quality, the room's fan and humidifier, the mist level and the sensors. The sensors are the humidity, PM2.5, the
+temperature, PM1, PM10, VOC, CO2, the windows and the presence.
 
 ## Use
 
@@ -135,6 +152,9 @@ quality, the room's fan and humidifier, the mist level and the sensors.
 | **-** or **+** | The target goes down or up by 5 %. In Manual, the humidifiers also go to Auto. |
 | A mist level **1** to **4** | The humidifiers go to Manual at this mist level. |
 | The tile, not on a key | The card opens. |
+| The power key of a device, on the card | This device goes on or off. |
+| **+3 more** or **all 4**, on the card | The card shows all devices of the block. Back returns to the room. |
+| The head of the sensors, on the card | The card shows all sensors of the room. Back returns to the room. |
 
 - **A lit key** is what you selected: the profile in Auto, or the speed in Manual.
 - **A pale key** is the speed that the room runs at in Auto.

@@ -2,7 +2,7 @@
 # entities of Room Climate (github.com/tuct/room-climate-ha) and of any purifier or humidifier. No words in here: every
 # name, label and hint is a key into translations/<language>.json, part "app".
 id: room_climate
-version: 0.4.0
+version: 0.5.0
 # 0.31: tessera::wish and keys (ui::takes_taps) on a tile and a card; 0.26: the card's own colour, options that say
 # which entities they are for, and a tile one device fills.
 api: "0.31"
@@ -29,11 +29,14 @@ permissions:
     - humidifier.set_humidity
     # Manual's mist level of a room: its Mist level number (Room Climate 0.6.3).
     - number.set_value
+    # A humidifier of a room that is a smart plug: its own key on the Room card.
+    - switch.turn_on
+    - switch.turn_off
 
 tiles:
   # A Room Climate room: a row of keys each for its purifiers and its humidifiers, under the line of what each is about
-  # (the air quality in the words of its AQI source with PM2.5, the humidity). "Fill from a device" with the room's
-  # device fills every option.
+  # (the air quality with PM2.5, the humidity). Its card adds each device (Room Climate 0.6.6) and the room's values.
+  # "Fill from a device" with the room's device fills every option.
   - id: room
     name: tile_room
     icon: home
@@ -43,12 +46,20 @@ tiles:
     from_device: true
     options:
       - { id: quality, kind: entity, domains: [sensor], attributes: [quality], matches: [group_air_quality], label: opt_quality, hint: opt_quality_hint }
-      - { id: air, kind: entity, domains: [fan], attributes: [preset_mode, preset_modes, percentage, purifiers, offline, filter_low], matches: [room_air], label: opt_air, hint: opt_air_hint }
-      - { id: humidifier, kind: entity, domains: [humidifier], attributes: [mode, available_modes, humidity, current_humidity, action, min_humidity, max_humidity, level, humidifiers, offline, no_tank, no_water], matches: [room_humidifier], label: opt_room_humidifier }
+      - { id: air, kind: entity, domains: [fan], attributes: [preset_mode, preset_modes, percentage, purifiers, offline, filter_low, names, modes, speeds, filters], matches: [room_air], label: opt_air, hint: opt_air_hint }
+      - { id: humidifier, kind: entity, domains: [humidifier], attributes: [mode, available_modes, humidity, current_humidity, action, min_humidity, max_humidity, level, humidifiers, offline, no_tank, no_water, names, modes, levels], matches: [room_humidifier], label: opt_room_humidifier }
       - { id: mist_level, kind: entity, domains: [number], matches: [room_mist_level, mist_level], label: opt_room_mist, hint: opt_room_mist_hint }
-      # The room's values: on the lines over its rows.
-      - { id: humidity, kind: entity, domains: [sensor], attributes: [unit_of_measurement], device_class: [humidity], matches: [room_humidity], label: opt_humidity }
-      - { id: pm25, kind: entity, domains: [sensor], attributes: [unit_of_measurement], device_class: [pm25], matches: [group_pm25, pm2_5], label: opt_pm25 }
+      # The room's values: on the lines over its rows, and on its card with how they are combined.
+      - { id: humidity, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max], device_class: [humidity], matches: [room_humidity], label: opt_humidity }
+      - { id: pm25, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max, level], device_class: [pm25], matches: [group_pm25, pm2_5], label: opt_pm25 }
+      # Only on the card, where it has room for them. The last ones, so that the keys' entities come first.
+      - { id: temperature, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max], device_class: [temperature], matches: [room_temperature], label: opt_temperature }
+      - { id: pm1, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max, level], device_class: [pm1], matches: [group_pm1], label: opt_pm1 }
+      - { id: pm10, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max, level], device_class: [pm10], matches: [group_pm10], label: opt_pm10 }
+      - { id: voc, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max], device_class: [volatile_organic_compounds, volatile_organic_compounds_parts], matches: [room_voc], label: opt_voc }
+      - { id: co2, kind: entity, domains: [sensor], attributes: [unit_of_measurement, combine, count, min, max], device_class: [carbon_dioxide], matches: [room_co2], label: opt_co2 }
+      - { id: window, kind: entity, domains: [binary_sensor], attributes: [count], device_class: [window], matches: [room_window], label: opt_window }
+      - { id: presence, kind: entity, domains: [binary_sensor], attributes: [count], device_class: [occupancy, presence, motion], matches: [room_presence], label: opt_presence }
 
   # A purifier: its fan entity, with the PM2.5, air quality and filter of the same device.
   - id: purifier
