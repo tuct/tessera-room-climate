@@ -2,7 +2,7 @@
 # entities of Room Climate (github.com/tuct/room-climate-ha) and of any purifier or humidifier. No words in here: every
 # name, label and hint is a key into translations/<language>.json, part "app".
 id: room_climate
-version: 0.3.0
+version: 0.4.0
 # 0.31: tessera::wish and keys (ui::takes_taps) on a tile and a card; 0.26: the card's own colour, options that say
 # which entities they are for, and a tile one device fills.
 api: "0.31"
@@ -38,13 +38,13 @@ tiles:
     name: tile_room
     icon: home
     sizes: { min: 1x1, max: 4x4 }
-    memory: 1600
+    memory: 2000
     example: tile_room_example
     from_device: true
     options:
       - { id: quality, kind: entity, domains: [sensor], attributes: [quality], matches: [group_air_quality], label: opt_quality, hint: opt_quality_hint }
-      - { id: air, kind: entity, domains: [fan], attributes: [preset_mode, preset_modes, percentage], matches: [room_air], label: opt_air, hint: opt_air_hint }
-      - { id: humidifier, kind: entity, domains: [humidifier], attributes: [mode, available_modes, humidity, current_humidity, action, min_humidity, max_humidity, level], matches: [room_humidifier], label: opt_room_humidifier }
+      - { id: air, kind: entity, domains: [fan], attributes: [preset_mode, preset_modes, percentage, purifiers, offline, filter_low], matches: [room_air], label: opt_air, hint: opt_air_hint }
+      - { id: humidifier, kind: entity, domains: [humidifier], attributes: [mode, available_modes, humidity, current_humidity, action, min_humidity, max_humidity, level, humidifiers, offline, no_tank, no_water], matches: [room_humidifier], label: opt_room_humidifier }
       - { id: mist_level, kind: entity, domains: [number], matches: [room_mist_level, mist_level], label: opt_room_mist, hint: opt_room_mist_hint }
       # The room's values: on the lines over its rows.
       - { id: humidity, kind: entity, domains: [sensor], attributes: [unit_of_measurement], device_class: [humidity], matches: [room_humidity], label: opt_humidity }

@@ -9,11 +9,19 @@ tiles:
   - tile: room
     name: Living room
     options: { quality: sensor.living_room_air_quality, air: fan.living_room, humidifier: humidifier.living_room, mist_level: number.living_room_mist_level, humidity: sensor.living_room_humidity, pm25: sensor.living_room_pm2_5 }
-    sizes: [2x2, 3x3]
+    sizes: [1x1, 2x2, 3x3]
   - tile: room
     name: Kids' room
     options: { humidifier: humidifier.kids_room, mist_level: number.kids_room_mist_level, humidity: sensor.kids_room_humidity }
-    sizes: [3x2]
+    sizes: [1x1, 3x2]
+  - tile: room
+    name: Guest room
+    options: { quality: sensor.guest_room_air_quality, air: fan.guest_room, humidifier: humidifier.guest_room, mist_level: number.guest_room_mist_level, humidity: sensor.guest_room_humidity, pm25: sensor.guest_room_pm2_5 }
+    sizes: [1x1, 3x2, 2x2]
+  - tile: room
+    name: Hall
+    options: { quality: sensor.hall_air_quality, air: fan.hall, pm25: sensor.hall_pm2_5 }
+    sizes: [1x1, 3x1, 2x2]
   - tile: purifier
     name: Core 300S
     entity: fan.core300s
@@ -51,14 +59,15 @@ states:
   # A Room Climate room: moderate air (the calculated AQI's words), its purifiers in Quiet at level 2, its
   # humidifiers in Auto to 50 % at level 2; two hygrometers.
   sensor.bedroom_air_quality: { state: "1", attributes: { quality: Moderate } }
-  fan.bedroom: { state: "on", attributes: { preset_mode: Quiet, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50 } }
-  humidifier.bedroom: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 50, current_humidity: 44, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2 } }
+  fan.bedroom: { state: "on", attributes: { preset_mode: Quiet, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50, purifiers: [fan.bed_core, fan.bed_vital], offline: [], filter_low: [] } }
+  humidifier.bedroom: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 50, current_humidity: 44, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.bed_oasis], offline: [], no_tank: [], no_water: [] } }
   sensor.bedroom_humidity: { state: "44", attributes: { unit_of_measurement: "%", min: 42, max: 46, sensors: [sensor.bed_h, sensor.desk_h] } }
   sensor.bedroom_pm2_5: { state: "14", attributes: { unit_of_measurement: "µg/m³", sensors: [sensor.core_pm] } }
-  # A room on the AQI index's words, in Manual: its purifiers at level 3, its humidifiers at level 2.
+  # A room on the AQI index's words, in Manual: its purifiers at level 3 with one of two offline (orange), its
+  # humidifier at level 2 with its tank out (red: none can run).
   sensor.living_room_air_quality: { state: "0", attributes: { quality: Very good } }
-  fan.living_room: { state: "on", attributes: { preset_mode: Manual, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75 } }
-  humidifier.living_room: { state: "on", attributes: { mode: Manual, available_modes: [Manual, Auto], humidity: 45, current_humidity: 39, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2 } }
+  fan.living_room: { state: "on", attributes: { preset_mode: Manual, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75, purifiers: [fan.lr_core, fan.lr_everest], offline: [fan.lr_everest], filter_low: [] } }
+  humidifier.living_room: { state: "on", attributes: { mode: Manual, available_modes: [Manual, Auto], humidity: 45, current_humidity: 39, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.lr_sprout], offline: [], no_tank: [humidifier.lr_sprout], no_water: [] } }
   number.living_room_mist_level: { state: "2", attributes: { min: 0, max: 4, step: 1, manual: true } }
   sensor.living_room_humidity: { state: "39", attributes: { unit_of_measurement: "%" } }
   sensor.living_room_pm2_5: { state: "3", attributes: { unit_of_measurement: "µg/m³" } }
@@ -87,6 +96,18 @@ states:
   humidifier.kids_room: { state: "off", attributes: { mode: Manual, available_modes: [Manual, Auto], humidity: 50, current_humidity: 31, action: "off", min_humidity: 30, max_humidity: 70, level: 0 } }
   number.kids_room_mist_level: { state: "0", attributes: { min: 0, max: 4, step: 1, manual: true } }
   sensor.kids_room_humidity: { state: "31", attributes: { unit_of_measurement: "%" } }
+  # A room with several troubles at once: a purifier offline and one with its filter due (orange, short words), and one
+  # humidifier of two out of water (orange). Unhealthy air, Normal at level 4.
+  sensor.guest_room_air_quality: { state: "3", attributes: { quality: Unhealthy } }
+  fan.guest_room: { state: "on", attributes: { preset_mode: Normal, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75, purifiers: [fan.guest_a, fan.guest_b], offline: [fan.guest_a], filter_low: [fan.guest_b] } }
+  humidifier.guest_room: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 55, current_humidity: 43, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.guest_a, humidifier.guest_b], offline: [], no_tank: [], no_water: [humidifier.guest_b] } }
+  number.guest_room_mist_level: { state: "2", attributes: { min: 0, max: 4, step: 1, manual: false } }
+  sensor.guest_room_humidity: { state: "43", attributes: { unit_of_measurement: "%" } }
+  sensor.guest_room_pm2_5: { state: "87", attributes: { unit_of_measurement: "µg/m³" } }
+  # A hall with one purifier, offline (red: the row greyed, its keys take no tap).
+  sensor.hall_air_quality: { state: "2", attributes: { quality: Unhealthy for sensitive groups } }
+  fan.hall: { state: "on", attributes: { preset_mode: Normal, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50, purifiers: [fan.hall_core], offline: [fan.hall_core], filter_low: [] } }
+  sensor.hall_pm2_5: { state: "41", attributes: { unit_of_measurement: "µg/m³" } }
 
 cards:
   - { card: purifier, entity: fan.core300s }
