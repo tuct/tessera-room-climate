@@ -4,12 +4,18 @@
 tiles:
   - tile: room
     name: Bedroom
-    options: { quality: sensor.bedroom_air_quality, air: fan.bedroom, humidifier: humidifier.bedroom, humidity: sensor.bedroom_humidity, pm25: sensor.bedroom_pm2_5 }
+    options: { quality: sensor.bedroom_air_quality, air: fan.bedroom, humidifier: humidifier.bedroom, humidity: sensor.bedroom_humidity, pm25: sensor.bedroom_pm2_5, temperature: sensor.bedroom_temperature, co2: sensor.bedroom_co2, window: binary_sensor.bedroom_window }
     sizes: [1x1, 3x1, 2x2, 3x2, 4x4, full]
   - tile: room
     name: Living room
-    options: { quality: sensor.living_room_air_quality, air: fan.living_room, humidifier: humidifier.living_room, mist_level: number.living_room_mist_level, humidity: sensor.living_room_humidity, pm25: sensor.living_room_pm2_5 }
-    sizes: [1x1, 2x2, 3x3]
+    options: &living_room { quality: sensor.living_room_air_quality, air: fan.living_room, humidifier: humidifier.living_room, mist_level: number.living_room_mist_level, humidity: sensor.living_room_humidity, pm25: sensor.living_room_pm2_5, temperature: sensor.living_room_temperature, pm1: sensor.living_room_pm1, pm10: sensor.living_room_pm10, voc: sensor.living_room_voc, co2: sensor.living_room_co2, window: binary_sensor.living_room_window, presence: binary_sensor.living_room_presence }
+    sizes: [1x1, 2x2]
+    then: [[0.82, 0.5]]          # waveshare43-portrait: "all 4", the list of the purifiers
+  - tile: room
+    name: Living room sensors
+    options: *living_room
+    sizes: [3x3]
+    then: [[0.92, 0.14]]         # jc8012p4a1: the head of the sensors, all of them
   - tile: room
     name: Kids' room
     options: { humidifier: humidifier.kids_room, mist_level: number.kids_room_mist_level, humidity: sensor.kids_room_humidity }
@@ -59,18 +65,28 @@ states:
   # A Room Climate room: moderate air (the calculated AQI's words), its purifiers in Quiet at level 2, its
   # humidifiers in Auto to 50 % at level 2; two hygrometers.
   sensor.bedroom_air_quality: { state: "1", attributes: { quality: Moderate } }
-  fan.bedroom: { state: "on", attributes: { preset_mode: Quiet, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50, purifiers: [fan.bed_core, fan.bed_vital], offline: [], filter_low: [] } }
-  humidifier.bedroom: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 50, current_humidity: 44, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.bed_oasis], offline: [], no_tank: [], no_water: [] } }
-  sensor.bedroom_humidity: { state: "44", attributes: { unit_of_measurement: "%", min: 42, max: 46, sensors: [sensor.bed_h, sensor.desk_h] } }
-  sensor.bedroom_pm2_5: { state: "14", attributes: { unit_of_measurement: "µg/m³", sensors: [sensor.core_pm] } }
-  # A room on the AQI index's words, in Manual: its purifiers at level 3 with one of two offline (orange), its
-  # humidifier at level 2 with its tank out (red: none can run).
-  sensor.living_room_air_quality: { state: "0", attributes: { quality: Very good } }
-  fan.living_room: { state: "on", attributes: { preset_mode: Manual, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75, purifiers: [fan.lr_core, fan.lr_everest], offline: [fan.lr_everest], filter_low: [] } }
-  humidifier.living_room: { state: "on", attributes: { mode: Manual, available_modes: [Manual, Auto], humidity: 45, current_humidity: 39, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.lr_sprout], offline: [], no_tank: [humidifier.lr_sprout], no_water: [] } }
-  number.living_room_mist_level: { state: "2", attributes: { min: 0, max: 4, step: 1, manual: true } }
-  sensor.living_room_humidity: { state: "39", attributes: { unit_of_measurement: "%" } }
-  sensor.living_room_pm2_5: { state: "3", attributes: { unit_of_measurement: "µg/m³" } }
+  fan.bedroom: { state: "on", attributes: { preset_mode: Quiet, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50, purifiers: [fan.bed_core, fan.bed_vital], offline: [], filter_low: [], names: [Core 400S, Vital 200S], modes: [auto, auto], speeds: [2, 1], filters: [64, 82] } }
+  humidifier.bedroom: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 50, current_humidity: 44, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.bed_oasis], offline: [], no_tank: [], no_water: [], names: [OasisMist 450S], modes: [auto], levels: [5] } }
+  sensor.bedroom_humidity: { state: "44", attributes: { unit_of_measurement: "%", combine: avg, count: 2, min: 42, max: 46, avg: 44 } }
+  sensor.bedroom_pm2_5: { state: "14", attributes: { unit_of_measurement: "µg/m³", combine: max, count: 2, min: 9, max: 14, avg: 11.5, level: 1 } }
+  sensor.bedroom_temperature: { state: "21.4", attributes: { unit_of_measurement: "°C", combine: avg, count: 2, min: 21.1, max: 21.7, avg: 21.4 } }
+  sensor.bedroom_co2: { state: "742", attributes: { unit_of_measurement: ppm, combine: max, count: 1, min: 742, max: 742, avg: 742 } }
+  binary_sensor.bedroom_window: { state: "off", attributes: { count: 1 } }
+  # The design's room: four purifiers in Quiet (one offline, one with its filter due, one off) and two humidifiers in
+  # Auto (one out of water), with nine types of sensors.
+  sensor.living_room_air_quality: { state: "1", attributes: { quality: Moderate } }
+  fan.living_room: { state: "on", attributes: { preset_mode: Quiet, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 25, purifiers: [fan.lr_400s, fan.lr_300s, fan.lr_200s, fan.lr_vital], offline: [fan.lr_300s], filter_low: [fan.lr_200s], names: [Core 400S, Core 300S, Core 200S, Vital 200S], modes: [auto, offline, auto, "off"], speeds: [1, 0, 1, 0], filters: [64, -1, 8, 70] } }
+  humidifier.living_room: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 55, current_humidity: 43, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.lr_oasis, humidifier.lr_lv600], offline: [], no_tank: [], no_water: [humidifier.lr_lv600], names: [OasisMist 450S, LV600S], modes: [auto, auto], levels: [4, 2] } }
+  number.living_room_mist_level: { state: "2", attributes: { min: 0, max: 4, step: 1, manual: false } }
+  sensor.living_room_humidity: { state: "42", attributes: { unit_of_measurement: "%", combine: avg, count: 1, min: 42, max: 42, avg: 42 } }
+  sensor.living_room_pm2_5: { state: "23", attributes: { unit_of_measurement: "µg/m³", combine: avg, count: 6, min: 1, max: 59, avg: 23, level: 1 } }
+  sensor.living_room_temperature: { state: "23.2", attributes: { unit_of_measurement: "°C", combine: avg, count: 2, min: 22.4, max: 24.1, avg: 23.2 } }
+  sensor.living_room_pm1: { state: "16", attributes: { unit_of_measurement: "µg/m³", combine: avg, count: 2, min: 8, max: 24, avg: 16, level: 1 } }
+  sensor.living_room_pm10: { state: "14", attributes: { unit_of_measurement: "µg/m³", combine: avg, count: 2, min: 12, max: 16, avg: 14, level: 0 } }
+  sensor.living_room_voc: { state: "203", attributes: { combine: avg, count: 2, min: 73, max: 260, avg: 203 } }
+  sensor.living_room_co2: { state: "1268", attributes: { unit_of_measurement: ppm, combine: avg, count: 1, min: 1268, max: 1268, avg: 1268 } }
+  binary_sensor.living_room_window: { state: "off", attributes: { count: 2 } }
+  binary_sensor.living_room_presence: { state: "on", attributes: { count: 1 } }
   # A Levoit Core 300S on ESPHome: Auto, speed 2 of 3, its own AQI level 2 (good).
   fan.core300s: { state: "on", attributes: { preset_mode: auto, preset_modes: [manual, auto, sleep], percentage: 67, percentage_step: 33.333 } }
   sensor.core300s_pm2_5: { state: "18", attributes: { unit_of_measurement: "µg/m³" } }
@@ -99,14 +115,14 @@ states:
   # A room with several troubles at once: a purifier offline and one with its filter due (orange, short words), and one
   # humidifier of two out of water (orange). Unhealthy air, Normal at level 4.
   sensor.guest_room_air_quality: { state: "3", attributes: { quality: Unhealthy } }
-  fan.guest_room: { state: "on", attributes: { preset_mode: Normal, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75, purifiers: [fan.guest_a, fan.guest_b], offline: [fan.guest_a], filter_low: [fan.guest_b] } }
-  humidifier.guest_room: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 55, current_humidity: 43, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.guest_a, humidifier.guest_b], offline: [], no_tank: [], no_water: [humidifier.guest_b] } }
+  fan.guest_room: { state: "on", attributes: { preset_mode: Normal, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 75, purifiers: [fan.guest_a, fan.guest_b], offline: [fan.guest_a], filter_low: [fan.guest_b], names: [Core 600S, Core 300S], modes: [offline, normal], speeds: [0, 3], filters: [-1, 4] } }
+  humidifier.guest_room: { state: "on", attributes: { mode: Auto, available_modes: [Manual, Auto], humidity: 55, current_humidity: 43, action: humidifying, min_humidity: 30, max_humidity: 80, level: 2, humidifiers: [humidifier.guest_a, humidifier.guest_b], offline: [], no_tank: [], no_water: [humidifier.guest_b], names: [Classic 300S, Dual 200S], modes: [auto, auto], levels: [3, 0] } }
   number.guest_room_mist_level: { state: "2", attributes: { min: 0, max: 4, step: 1, manual: false } }
   sensor.guest_room_humidity: { state: "43", attributes: { unit_of_measurement: "%" } }
   sensor.guest_room_pm2_5: { state: "87", attributes: { unit_of_measurement: "µg/m³" } }
   # A hall with one purifier, offline (red: the row greyed, its keys take no tap).
   sensor.hall_air_quality: { state: "2", attributes: { quality: Unhealthy for sensitive groups } }
-  fan.hall: { state: "on", attributes: { preset_mode: Normal, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50, purifiers: [fan.hall_core], offline: [fan.hall_core], filter_low: [] } }
+  fan.hall: { state: "on", attributes: { preset_mode: Normal, preset_modes: [Manual, Quiet, Normal, Fast], percentage: 50, purifiers: [fan.hall_core], offline: [fan.hall_core], filter_low: [], names: [Core 300S], modes: [offline], speeds: [0], filters: [-1] } }
   sensor.hall_pm2_5: { state: "41", attributes: { unit_of_measurement: "µg/m³" } }
 
 cards:

@@ -1174,6 +1174,32 @@ struct RoomView {
   RowView rows[2];   // the purifiers, the humidifiers
 };
 
+// The room's card: its rows, each with its devices under it, and the room's values above them.
+static const int MAX_DEVICES = 8, MAX_SENSORS = 10;
+// A device on the card: its power key, its name, and what it does ("Auto", "speed 1", "filter 64 %"), then what is
+// wrong in the colour of its alarm ("Replace filter (8 %)", "Offline").
+struct DeviceView {
+  char entity[64] = "", name[32] = "";
+  char mode[24] = "", speed[24] = "", extra[32] = "", warn[40] = "";
+  Alarm alarm = Alarm::NONE;   // the badge on its key
+  Alarm tone = Alarm::NONE;    // the warning's colour: orange for a thing to do, red for one that stops it
+  bool on = false, usable = true;
+};
+// One of the room's values: "Temperature", "Average of 2", "min 22.4 · max 24.1", "23.2" "°C".
+struct SensorView {
+  char name[24] = "", sub[32] = "", spread[48] = "", value[24] = "", unit[16] = "";
+  int dot = -1;          // the air quality level of the value, in its colour
+  bool accent = false;   // the room's air quality, on the screen's pale blue
+  bool word = false;     // a word ("Moderate", "Closed"), not a number
+};
+struct RoomCardView : public tessera::InPsram {
+  RoomView room;
+  DeviceView dev[2][MAX_DEVICES];
+  int dev_n[2] = {0, 0};
+  SensorView sensors[MAX_SENSORS];
+  int sensors_n = 0, types = 0, total = 0;   // the cells; the sensor types and the sensors in them
+};
+
 // A row that is off: its bars faded, its keys still there (a key turns the room's control on).
 static void fade(lv_obj_t *o, bool on) {
   const lv_opa_t want = on ? LV_OPA_COVER : LV_OPA_40;
@@ -1706,81 +1732,175 @@ class RoomMini {
 // first line has the disc, what they are and the line of what they are about; Auto's bar and the levels follow, side by
 // side where they fit, else one under the other. Where the card is low (a CYD), the first line goes and the disc stands
 // beside the keys.
+// The Room card. A block per kind of device: the line of what it is about, its disc beside its keys, then its devices,
+// each with a power key and what it does. Where the card is tall enough, the room's values over the blocks. Where a
+// block has no room for all its devices, its first ones and a row with how many more: a tap on that row shows the
+// kind's devices alone, a tap on the values' head (where some have no room) all values; Back returns to the room.
+enum class Step : uint8_t { ROOM, AIR, HUM, SENSORS };
+
+// What a tap on the card was for.
+struct CardHit {
+  enum Kind : uint8_t { NONE, KEY, DEVICE, LIST, SENSORS } kind = NONE;
+  int row = 0, control = 0, index = 0;   // KEY: as a row's hit; DEVICE: row is the kind, index the device
+};
+
+// A device's row: its power key, a disc with a badge; its name; what it does, and what is wrong in its colour.
+struct DevRow {
+  lv_obj_t *line{}, *disc{}, *icon{}, *name{}, *status{}, *warn{};
+  Bang badge;
+  int x = 0, y = 0, d = 0, kind = 0, index = 0;   // the disc in its block; which device it is
+  int ox = 0, oy = 0;                              // where its block stands, for the tap
+  bool usable = false;
+  void make(lv_obj_t *parent) {
+    line = ui::block(parent, theme::LINE);
+    disc = round_block(parent, theme::TRACK);
+    ui::takes_taps(disc);
+    icon = ui::label(disc, Font::ICON_SMALL, theme::MUTED);
+    lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
+    badge.make(icon);
+    name = dotted(parent, Font::TITLE, theme::INK);
+    status = ui::label(parent, Font::BODY, theme::MUTED);
+    warn = ui::label(parent, Font::BODY, theme::INK);
+  }
+  void hide() {
+    for (lv_obj_t *o : {line, disc, name, status, warn}) show(o, false);
+    d = 0, usable = false;
+  }
+  bool hit(tessera::Point p) const {
+    const int m = ui::px(6), px = p.x - ox, py = p.y - oy;
+    return usable && d && px >= x - m && px < x + d + m && py >= y - m && py < y + d + m;
+  }
+};
+
+// A row under a block's devices: "+3 more" and "all 4 ›", or "2 devices" alone where no device has room.
+struct MoreRow {
+  lv_obj_t *line{}, *left{}, *right{};
+  int x = 0, y = 0, w = 0, h = 0, ox = 0, oy = 0;   // in its block; where its block stands
+  void make(lv_obj_t *parent) {
+    line = ui::block(parent, theme::LINE);
+    left = ui::label(parent, Font::BODY_LARGE, theme::ACCENT);
+    right = ui::label(parent, Font::BODY_LARGE, theme::ACCENT);
+  }
+  void hide() {
+    for (lv_obj_t *o : {line, left, right}) show(o, false);
+    w = h = 0;
+  }
+  bool hit(tessera::Point p) const {
+    const int px = p.x - ox, py = p.y - oy;
+    return w && px >= x && px < x + w && py >= y && py < y + h;
+  }
+};
+
+// A value's cell: its name with the dot of its air quality, how it is combined and its spread at the left, the value
+// large at the right with its unit under it.
+struct Cell {
+  lv_obj_t *block{}, *name{}, *dot{}, *sub{}, *spread{}, *value{}, *unit{};
+  void make(lv_obj_t *parent) {
+    block = ui::block(parent, theme::CARD);
+    name = dotted(block, Font::BODY, theme::INK);
+    dot = round_block(block, theme::TRACK);
+    sub = dotted(block, Font::BODY, theme::MUTED);
+    spread = dotted(block, Font::BODY, theme::MUTED);
+    value = ui::label(block, Font::HEADLINE, theme::INK);
+    lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
+    unit = ui::label(block, Font::BODY, theme::MUTED);
+    lv_obj_set_style_text_align(unit, LV_TEXT_ALIGN_RIGHT, 0);
+  }
+};
+
 class RoomPanel {
  public:
   void build(lv_obj_t *parent, int w, int h) {
-    w_ = w, h_ = h;
+    parent_ = parent, w_ = w, h_ = h;
+    // The blocks first, so what stands in them is over them.
+    sens_ = ui::block(parent, theme::CARD);
+    sens_title_ = ui::label(sens_, Font::TITLE, theme::INK);
+    sens_count_ = ui::label(sens_, Font::BODY, theme::MUTED);
+    lv_obj_set_style_text_align(sens_count_, LV_TEXT_ALIGN_RIGHT, 0);
     for (int i = 0; i < 2; ++i) {
       block_[i] = ui::block(parent, theme::CARD);
       row_[i].make(block_[i]);
     }
+    list_ = ui::block(parent, theme::CARD);
+    list_title_ = ui::label(list_, Font::TITLE, theme::INK);
+    list_count_ = ui::label(list_, Font::BODY, theme::MUTED);
+    lv_obj_set_style_text_align(list_count_, LV_TEXT_ALIGN_RIGHT, 0);
+    for (lv_obj_t *o : {sens_, list_}) show(o, false);
   }
 
-  void paint(const RoomView &v) {
+  Step step() const { return step_; }
+  void go(Step s) { step_ = s; }
+
+  void paint(const RoomCardView &v, const tessera::Plugin *p) {
     const bool large = ui::large();
     g_ = ui::px(large ? 8 : 5), pad_ = ui::px(large ? 12 : 8);
-    int n = 0;
-    for (const RowView &r : v.rows) n += r.shown;
-    const bool side = n == 2 && w_ >= ui::px(560);
-    const int bw = side ? (w_ - g_) / 2 : w_, iw = bw - 2 * pad_;
-    const int kn = std::max(ui::mm(6), lh(Font::BODY_LARGE) + ui::px(16));
-    const int kt = std::max(lh(Font::BODY_LARGE) + ui::px(10), lh(Font::ICON_SMALL) + ui::px(6));
-    // The first way that fits, with the keys as large as the card has room for, up to a half more.
-    struct Try {
-      bool tight;
-      int kh;
-    };
-    const Try tries[] = {{false, kn}, {false, kt}, {true, kt}};
-    bool tight = true;
-    int kh = kt;
-    for (const Try &t : tries) {
-      bool found = false;
-      for (int k = t.tight ? t.kh : t.kh * 3 / 2; k >= t.kh && !found; k -= std::max(1, ui::px(2))) {
-        int need = 0, most = 0;
-        for (const RowView &r : v.rows)
-          if (r.shown) {
-            const int bh = height(r, t.tight, k, iw);
-            need += bh, most = std::max(most, bh);
-          }
-        if ((side || n <= 1 ? most : need + (n - 1) * g_) <= h_) found = true, tight = t.tight, kh = k;
+    if ((step_ == Step::AIR && !v.dev_n[0]) || (step_ == Step::HUM && !v.dev_n[1]) ||
+        (step_ == Step::SENSORS && !v.sensors_n))
+      step_ = Step::ROOM;
+    for (int &u : used_) u = 0;
+    cells_used_ = 0, sens_more_ = false, compact_ = false;
+    for (MoreRow &m : more_)
+      if (m.line) m.hide();
+    show(list_, step_ == Step::AIR || step_ == Step::HUM);
+    if (step_ == Step::ROOM) {
+      room(v, p);
+    } else {
+      for (int i = 0; i < 2; ++i) {
+        show(block_[i], false);
+        row_[i].paint(v.room.rows[i], RowLayout());
       }
-      if (found) break;
+      if (step_ == Step::SENSORS) all_sensors(v, p);
+      else list(v, step_ == Step::AIR ? 0 : 1, p);
     }
-    int most = 0;
-    for (const RowView &r : v.rows)
-      if (r.shown) most = std::max(most, height(r, tight, kh, iw));
-    for (int i = 0, k = 0, y = 0; i < 2; ++i) {
-      const RowView &r = v.rows[i];
-      show(block_[i], r.shown);
-      RowLayout l;
-      if (r.shown) {
-        const int bh = side ? most : height(r, tight, kh, iw), bx = side ? k * (bw + g_) : 0;
-        box(block_[i], bx, y, bw, bh);
-        row_[i].origin(bx, y);
-        l = block(r, tight, kh, iw);
-        if (!side) y += bh + g_;
-        ++k;
-      }
-      row_[i].paint(r, l);
-    }
+    if (step_ != Step::SENSORS && step_ != Step::ROOM) show(sens_, false);
+    for (int c = 0; c < 3; ++c)
+      for (int k = used_[c]; k < made_[c]; ++k) rows_[c][k].hide();
+    for (int k = cells_used_; k < cells_made_; ++k) show(cells_[k].block, false);
   }
 
-  bool hit(tessera::Point p, int &row, int &control, int &index) const {
-    for (int i = 0; i < 2; ++i)
-      if (row_[i].hit(p, control, index)) return row = i, true;
-    return false;
+  CardHit hit(tessera::Point p) const {
+    CardHit h;
+    if (step_ == Step::ROOM)
+      for (int i = 0; i < 2; ++i)
+        if (row_[i].hit(p, h.control, h.index)) return h.kind = CardHit::KEY, h.row = i, h;
+    for (int c = 0; c < 3; ++c)
+      for (int k = 0; k < used_[c]; ++k)
+        if (rows_[c][k].hit(p)) return h.kind = CardHit::DEVICE, h.row = rows_[c][k].kind, h.index = rows_[c][k].index, h;
+    if (step_ == Step::ROOM) {
+      for (int i = 0; i < 2; ++i)
+        if (more_[i].hit(p)) return h.kind = CardHit::LIST, h.row = i, h;
+      if (sens_more_ && p.y >= sens_y_ && p.y < sens_y_ + sens_head_) return h.kind = CardHit::SENSORS, h;
+    }
+    return h;
   }
-  bool repeats(tessera::Point p) const { return row_[0].repeats(p) || row_[1].repeats(p); }
+  bool repeats(tessera::Point p) const { return step_ == Step::ROOM && (row_[0].repeats(p) || row_[1].repeats(p)); }
 
  private:
-  // The words on the keys and their lines in `iw` across, beside the disc where `tight`: one line in large words, one
-  // in small, two in large, two in small.
+  // ---- sizes ----
+  int key_min() const { return std::max(lh(Font::BODY_LARGE) + ui::px(10), lh(Font::ICON_SMALL) + ui::px(6)); }
+  int key_roomy() const { return std::max(ui::mm(6), lh(Font::BODY_LARGE) + ui::px(16)); }
+  int dev_h() const { return std::max(ui::mm(6), lh(Font::TITLE) + ui::px(12)); }
+  int list_h() const { return std::max(ui::mm(7), lh(Font::TITLE) + lh(Font::BODY) + ui::px(14)); }
+  // A value's cell: its name, how it is combined and its spread; compact, without the spread.
+  int cell_h() const {
+    const int lb = lh(Font::BODY);
+    return 2 * ui::px(8) + (compact_ ? std::max(2 * lb, lh(Font::HEADLINE) + lb) : 3 * lb);
+  }
+  // A value's cell: as wide as its words and a value of four digits need.
+  int cell_w() const {
+    return ui::text_width("Average of 2", Font::BODY) + ui::text_width("1268", Font::HEADLINE) + 3 * ui::px(8);
+  }
+  int sens_head() const { return pad_ + lh(Font::TITLE) + g_; }
+  int sens_h(int rows) const { return rows ? sens_head() + rows * cell_h() + (rows - 1) * g_ + pad_ : 0; }
+  int bare_h() const { return 2 * pad_ + lh(Font::TITLE); }   // the head of the values alone
+
+  // The words on the keys beside the disc, `iw` across: one line in large words, in small, two in large, in small.
   struct Fit {
     Font font;
     int lines;
   };
-  Fit fit(const RowView &r, bool tight, int kh, int iw) const {
-    const int kw = tight ? iw - kh - g_ : iw;
+  Fit fit(const RowView &r, int kh, int iw) const {
+    const int kw = iw - kh - g_;
     for (Font f : {Font::BODY_LARGE, Font::BODY})
       if (Row::keys_w(r, f, kh, g_) <= kw) return {f, 1};
     if (!r.auto_part() || !r.speeds_n) return {Font::BODY, 1};
@@ -1788,34 +1908,367 @@ class RoomPanel {
       if (std::max(Row::auto_w(r, f, kh), Row::speeds_w(r, f, kh)) <= kw) return {f, 2};
     return {Font::BODY, 2};
   }
-  int height(const RowView &r, bool tight, int kh, int iw) const {
-    const int lines = fit(r, tight, kh, iw).lines + (tight ? 0 : 1);
-    return 2 * pad_ + lines * kh + (lines - 1) * g_;
+  // A block without its devices: its line, then the disc beside its keys.
+  int base(const RowView &r, bool read, int kh, int iw) const {
+    const int lines = fit(r, kh, iw).lines;
+    return 2 * pad_ + (read && r.read.has() ? lh(Font::BODY_LARGE) + g_ : 0) + lines * kh + (lines - 1) * g_;
+  }
+  int devs_area(int rows) const { return rows ? g_ + rows * dev_h() : 0; }
+  // What `rows` rows show of `n` devices: all; the first ones and a row with how many more; that row alone.
+  static void split(int rows, int n, int &shown, bool &more) {
+    shown = rows >= n ? n : rows >= 2 ? rows - 1 : (rows == 1 && n == 1 ? 1 : 0);
+    more = rows >= 1 && shown < n;
   }
 
-  RowLayout block(const RowView &r, bool tight, int kh, int iw) const {
+  // ---- the room ----
+  void room(const RoomCardView &v, const tessera::Plugin *p) {
+    int n = 0;
+    for (const RowView &r : v.room.rows) n += r.shown;
+    const bool side = n == 2 && w_ >= ui::px(560);
+    const int bw = side ? (w_ - g_) / 2 : w_, iw = bw - 2 * pad_;
+    int want[2], least[2];
+    for (int i = 0; i < 2; ++i) {
+      want[i] = v.room.rows[i].shown ? std::min(v.dev_n[i], MAX_DEVICES) : 0;
+      least[i] = std::min(want[i], 2);
+    }
+    auto need = [&](bool read, int kh, const int *rows) {
+      int sum = 0, most = 0;
+      for (int i = 0; i < 2; ++i)
+        if (v.room.rows[i].shown) {
+          const int bh = base(v.room.rows[i], read, kh, iw) + devs_area(rows[i]);
+          sum += bh, most = std::max(most, bh);
+        }
+      return side || n <= 1 ? most : sum + (n - 1) * g_;
+    };
+    // The largest keys with the lines and two device rows each; then one each; then without the lines; then without
+    // the devices.
+    const int none[2] = {0, 0}, one[2] = {std::min(want[0], 1), std::min(want[1], 1)};
+    const int kt = key_min(), top = key_roomy() * 5 / 4;
+    struct Try {
+      bool read;
+      const int *rows;
+    };
+    const Try tries[] = {{true, least}, {true, one}, {false, least}, {false, one}, {true, none}, {false, none}};
+    bool read = true, found = false;
+    int kh = kt;
+    for (const Try &t : tries) {
+      for (int k = top; k >= kt && !found; k -= std::max(1, ui::px(2)))
+        if (need(t.read, k, t.rows) <= h_) found = true, read = t.read, kh = k;
+      if (found) break;
+    }
+    // The values above the blocks, as many rows as leave room for them.
+    int srows = 0;
+    const int cols = std::min(5, w_ / cell_w());
+    if (v.sensors_n && cols >= 2) {
+      const int all = (v.sensors_n + cols - 1) / cols;
+      for (int r = all; r >= 1 && !srows; --r)
+        if (sens_h(r) + g_ + need(read, kh, least) <= h_) srows = r;
+    }
+    // No row of them: their head alone, which opens them all.
+    const bool bare = !srows && v.sensors_n && bare_h() + g_ + need(read, kh, least) <= h_;
+    const int top_y = srows ? sens_h(srows) + g_ : bare ? bare_h() + g_ : 0, hb = h_ - top_y;
+    if (bare)
+      sensors_head(v, p);
+    else
+      sensors(v, p, cols, srows, srows ? (v.sensors_n + cols - 1) / cols : 0);
+    // The device rows: each block's own room side by side; shared one by one down the card.
+    int rows[2] = {0, 0};
+    if (side) {
+      for (int i = 0; i < 2; ++i)
+        if (want[i]) rows[i] = std::clamp((hb - base(v.room.rows[i], read, kh, iw) - g_) / dev_h(), 0, want[i]);
+    } else {
+      int spare = hb - (n - 1) * g_;
+      for (int i = 0; i < 2; ++i)
+        if (v.room.rows[i].shown) spare -= base(v.room.rows[i], read, kh, iw) + (want[i] ? g_ : 0);
+      int left = std::max(0, spare / dev_h());
+      for (bool given = true; left > 0 && given;) {
+        given = false;
+        for (int i = 0; i < 2 && left > 0; ++i)
+          if (rows[i] < want[i]) ++rows[i], --left, given = true;
+      }
+    }
+    for (int i = 0, k = 0, y = top_y; i < 2; ++i) {
+      const RowView &r = v.room.rows[i];
+      show(block_[i], r.shown);
+      RowLayout l;
+      if (r.shown) {
+        const int b = base(r, read, kh, iw);
+        const int bh = side ? hb : b + devs_area(rows[i]), bx = side ? k * (bw + g_) : 0;
+        box(block_[i], bx, y, bw, bh);
+        row_[i].origin(bx, y);
+        l = keys(r, read, kh, iw);
+        devices(v, i, rows[i], bx, y, pad_, side ? bh - pad_ - rows[i] * dev_h() : b - pad_ + g_, iw, p);
+        if (!side) y += bh + g_;
+        ++k;
+      }
+      row_[i].paint(r, l);
+    }
+  }
+  RowLayout keys(const RowView &r, bool read, int kh, int iw) const {
     RowLayout l;
     l.shown = true, l.kh = kh, l.g = g_;
-    const Fit f = fit(r, tight, kh, iw);
+    const Fit f = fit(r, kh, iw);
     l.font = f.font;
-    const int ix = pad_, after = ix + kh + g_;
     int y = pad_;
-    l.dx = ix, l.dy = y, l.d = kh;
-    if (tight) {
-      place_keys(l, r, after, y, iw - kh - g_, f.lines == 2);
-      return l;
+    if (read && r.read.has()) {
+      l.rx = pad_, l.ry = y, l.rw = iw, l.apart = true;
+      y += lh(Font::BODY_LARGE) + g_;
     }
-    const int tw = std::min(ui::text_width(r.title, Font::TITLE) + 2, std::max(0, ix + iw - after));
-    l.tx = after, l.ty = y + (kh - lh(Font::TITLE)) / 2, l.tw = tw;
-    l.rx = after + tw + 2 * g_, l.ry = y + (kh - lh(Font::BODY_LARGE)) / 2, l.rw = std::max(0, ix + iw - l.rx);
-    l.apart = false;
-    place_keys(l, r, ix, y + kh + g_, iw, f.lines == 2);
+    l.dx = pad_, l.dy = y, l.d = kh;
+    place_keys(l, r, pad_ + kh + g_, y, iw - kh - g_, f.lines == 2);
     return l;
   }
+  // A block's devices in `rows` rows from (x, y) in the block that stands at (bx, by): one line each, and the row of
+  // how many more.
+  void devices(const RoomCardView &v, int kind, int rows, int bx, int by, int x, int y, int w, const tessera::Plugin *p) {
+    const int n = std::min(v.dev_n[kind], MAX_DEVICES), rh = dev_h();
+    int shown = 0;
+    bool more = false;
+    split(rows, n, shown, more);
+    for (int k = 0; k < shown; ++k) device(kind, bx, by, v.dev[kind][k], kind, k, x, y + k * rh, w, rh, false, k > 0);
+    if (!more) return;
+    MoreRow &m = more_row(kind);
+    const int my = y + shown * rh;
+    m.x = x, m.y = my, m.w = w, m.h = rh, m.ox = bx, m.oy = by;
+    show(m.line, shown > 0);
+    if (shown) box(m.line, x, my, w, std::max(1, ui::px(1)));
+    const std::string arrow = ui::covers("\xE2\x80\xBA", Font::BODY_LARGE) ? " \xE2\x80\xBA" : " >";
+    const std::string left = shown ? fill(p, "dev_more", "n", std::to_string(n - shown))
+                                   : fill(p, "dev_count", "n", std::to_string(n));
+    const std::string right = fill(p, "dev_all", "n", std::to_string(n)) + arrow;
+    const int ty = my + (rh - lh(Font::BODY_LARGE)) / 2, rw = ui::text_width(right, Font::BODY_LARGE) + 2;
+    show(m.left, true), show(m.right, true);
+    box(m.left, x, ty, std::max(1, w - rw - g_), lh(Font::BODY_LARGE));
+    ui::set_text(m.left, left);
+    ui::set_color(m.left, theme::ACCENT);
+    box(m.right, x + w - rw, ty, rw, lh(Font::BODY_LARGE));
+    ui::set_text(m.right, right);
+    ui::set_color(m.right, theme::ACCENT);
+  }
+  MoreRow &more_row(int kind) {
+    if (!more_[kind].line) more_[kind].make(block_[kind]);
+    return more_[kind];
+  }
 
+  // A device in (x, y, w, h) of block `c` (0 and 1 the room's, 2 the list) that stands at (bx, by): its key at the
+  // left; its name, and what it does at the right (`two`: under the name).
+  void device(int c, int bx, int by, const DeviceView &d, int kind, int index, int x, int y, int w, int h, bool two,
+              bool line) {
+    if (used_[c] >= MAX_DEVICES) return;
+    if (used_[c] == made_[c]) rows_[c][made_[c]++].make(c == 2 ? list_ : block_[c]);
+    DevRow &r = rows_[c][used_[c]++];
+    r.kind = kind, r.index = index, r.usable = d.usable, r.ox = bx, r.oy = by;
+    show(r.line, line);
+    if (line) box(r.line, x, y, w, std::max(1, ui::px(1)));
+    const int dd = std::min(h - ui::px(6), std::max(lh(Font::ICON_SMALL) + ui::px(10), ui::mm(5)));
+    r.d = dd, r.x = x, r.y = y + (h - dd) / 2;
+    show(r.disc, true);
+    box(r.disc, r.x, r.y, dd, dd);
+    lv_color_t ground, glyph;
+    disc_colors(d.on ? Disc::ON : Disc::OFF, ground, glyph);
+    fill(r.disc, ground);
+    ink(r.icon, glyph);
+    disc_icon(r.icon, dd, ICON_POWER);
+    badge(r.badge, dd, d.alarm);
+    // The name, then what it does: as much as fits, its warning always.
+    const Font nf = lh(Font::TITLE) <= h - ui::px(6) ? Font::TITLE : Font::BODY_LARGE;
+    const int tx = x + dd + g_ + ui::px(4), tw = std::max(1, x + w - tx);
+    const std::string dot = ui::covers("\xC2\xB7", Font::BODY) ? " \xC2\xB7 " : ", ";
+    const std::string dot_end = ui::covers("\xC2\xB7", Font::BODY) ? " \xC2\xB7" : ",";   // the space is the warning's
+    const int ww = d.warn[0] ? ui::text_width(d.warn, Font::BODY) + 2 + ui::px(4) : 0;
+    // The whole name, up to half the row: the status gives up its parts first.
+    const int name_min = two ? 0 : std::min(ui::text_width(d.name, nf) + 2, std::max(ui::px(90), tw / 2));
+    std::string status;
+    const std::string tries[] = {join3(d.mode, d.speed, d.extra, dot), join3("", d.speed, d.extra, dot),
+                                 join3(d.mode, d.speed, "", dot),   join3("", d.speed, "", dot),
+                                 join3(d.mode, "", "", dot),        ""};
+    for (const std::string &t : tries) {
+      const std::string s = t.empty() || !d.warn[0] ? t : t + dot_end;
+      const int sw = s.empty() ? 0 : ui::text_width(s, Font::BODY) + 2;
+      if (name_min + (two ? 0 : g_) + sw + ww <= tw || t.empty()) {
+        status = s;
+        break;
+      }
+    }
+    const int sw = status.empty() ? 0 : ui::text_width(status, Font::BODY) + 2;
+    const theme::Role nr = d.on && d.usable ? theme::INK : theme::MUTED;
+    show(r.name, true);
+    if (two) {
+      const int top = y + (h - lh(nf) - lh(Font::BODY)) / 2, ly = top + lh(nf);
+      box(r.name, tx, top, tw, lh(nf));
+      status_at(r, status, d, tx, ly, sw, ww);
+    } else {
+      const int right = std::min(sw + ww, tw);
+      box(r.name, tx, y + (h - lh(nf)) / 2, std::max(1, tw - right - (right ? g_ : 0)), lh(nf));
+      status_at(r, status, d, x + w - right, y + (h - lh(Font::BODY)) / 2, sw, ww);
+    }
+    ui::set_font(r.name, nf);
+    ui::set_text(r.name, d.name);
+    ui::set_color(r.name, nr);
+  }
+  void status_at(DevRow &r, const std::string &status, const DeviceView &d, int x, int y, int sw, int ww) {
+    show(r.status, sw > 0);
+    if (sw) {
+      box(r.status, x, y, sw, lh(Font::BODY));
+      ui::set_text(r.status, status);
+      ui::set_color(r.status, theme::MUTED);
+    }
+    show(r.warn, ww > 0);
+    if (ww) {
+      const int gap = sw ? ui::px(4) : 0;
+      box(r.warn, x + sw + gap, y, ww - ui::px(4), lh(Font::BODY));
+      ui::set_text(r.warn, d.warn);
+      ink(r.warn, lv_color_mix(alarm_color(d.tone), ui::color(theme::INK), 190));
+    }
+  }
+  static std::string join3(const char *a, const char *b, const char *c, const std::string &dot) {
+    std::string s;
+    for (const char *part : {a, b, c})
+      if (part && *part) s += (s.empty() ? "" : dot) + std::string(part);
+    return s;
+  }
+
+  // ---- the values ----
+  // The block of values at the top, `rows` rows of `cols` (`all` rows have values): the rest behind its head.
+  void sensors(const RoomCardView &v, const tessera::Plugin *p, int cols, int rows, int all) {
+    show(sens_, rows > 0);
+    if (!rows) return;
+    sens_y_ = 0, sens_head_ = sens_head();
+    sens_more_ = rows < all;
+    box(sens_, 0, 0, w_, sens_h(rows));
+    head(v, p, sens_more_);
+    grid(v, cols, rows, sens_head_);
+  }
+  void sensors_head(const RoomCardView &v, const tessera::Plugin *p) {
+    show(sens_, true);
+    sens_y_ = 0, sens_head_ = bare_h(), sens_more_ = true;
+    box(sens_, 0, 0, w_, bare_h());
+    head(v, p, true);
+  }
+  void all_sensors(const RoomCardView &v, const tessera::Plugin *p) {
+    const int cols = std::clamp(w_ / cell_w(), 1, 5), all = (v.sensors_n + cols - 1) / cols;
+    int hh = sens_head();
+    auto fit_rows = [&] { return std::max(1, (h_ - hh - pad_ + g_) / (cell_h() + g_)); };
+    // All of them: without their spread, then without the head, before only some of them.
+    if (fit_rows() < all) compact_ = true;
+    if (fit_rows() < all) hh = pad_;
+    const int rows = std::min(all, fit_rows());
+    sens_y_ = 0, sens_head_ = hh;
+    show(sens_, true);
+    box(sens_, 0, 0, w_, hh + rows * cell_h() + (rows - 1) * g_ + pad_);
+    show(sens_title_, hh != pad_);
+    show(sens_count_, hh != pad_);
+    if (hh != pad_) head(v, p, false);
+    grid(v, cols, rows, hh);
+  }
+  void head(const RoomCardView &v, const tessera::Plugin *p, bool more) {
+    const int iw = w_ - 2 * pad_;
+    show(sens_title_, true);
+    show(sens_count_, true);
+    std::string count = v.types == 1 ? std::string(p->text("n_types_1")) : fill(p, "n_types", "n", std::to_string(v.types));
+    if (v.total) {
+      count += (ui::covers("\xC2\xB7", Font::BODY) ? " \xC2\xB7 " : ", ");
+      count += v.total == 1 ? std::string(p->text("n_sensors_1")) : fill(p, "n_sensors", "n", std::to_string(v.total));
+    }
+    if (more) count += ui::covers("\xE2\x8C\x84", Font::BODY) ? "  \xE2\x8C\x84" : "  \xE2\x80\xBA";
+    const int cw = std::min(iw / 2, ui::text_width(count, Font::BODY) + 2);
+    box(sens_title_, pad_, pad_, iw - cw - g_, lh(Font::TITLE));
+    ui::set_text(sens_title_, p->text("sensors"));
+    ui::set_color(sens_title_, theme::INK);
+    box(sens_count_, w_ - pad_ - cw, pad_ + drop(Font::TITLE, Font::BODY), cw, lh(Font::BODY));
+    ui::set_text(sens_count_, count);
+    ui::set_color(sens_count_, more ? theme::ACCENT : theme::MUTED);
+  }
+  void grid(const RoomCardView &v, int cols, int rows, int y0) {
+    const int cw = (w_ - 2 * pad_ - (cols - 1) * g_) / cols, ch = cell_h();
+    for (int k = 0; k < v.sensors_n && k < cols * rows; ++k)
+      cell(v.sensors[k], pad_ + (k % cols) * (cw + g_), y0 + (k / cols) * (ch + g_), cw, ch);
+  }
+  void cell(const SensorView &s, int x, int y, int w, int h) {
+    if (cells_used_ >= MAX_SENSORS) return;
+    if (cells_used_ == cells_made_) cells_[cells_made_++].make(sens_);
+    Cell &c = cells_[cells_used_++];
+    show(c.block, true);
+    box(c.block, x, y, w, h);
+    fill(c.block, s.accent ? ui::color(theme::ACCENT_TINT) : ui::card_color());
+    lv_obj_set_style_border_width(c.block, s.accent ? 0 : std::max(1, ui::px(1)), 0);
+    lv_obj_set_style_border_color(c.block, ui::color(theme::LINE), 0);
+    const int ip = ui::px(8), iw = w - 2 * ip, lb = lh(Font::BODY);
+    // The value: large where it fits beside the words, smaller where not.
+    Font vf = s.word ? Font::TITLE : Font::HEADLINE;
+    if (ui::text_width(s.value, vf) + 2 > iw / 2) vf = s.word ? Font::BODY_LARGE : Font::TITLE;
+    if (ui::text_width(s.value, vf) + 2 > iw / 2) vf = Font::BODY_LARGE;
+    const int vw = std::min(iw / 2, ui::text_width(s.value, vf) + 2);
+    const int uw = s.unit[0] ? std::min(iw / 2, ui::text_width(s.unit, Font::BODY) + 2) : 0;
+    // A word with no line under the name goes there when the name has no room beside it.
+    const int dd = std::max(6, ui::px(8)), name_w = ui::text_width(s.name, Font::BODY) + 2 + (s.dot >= 0 ? dd + ui::px(6) : 0);
+    const bool low = s.word && !s.sub[0] && !s.spread[0] && !uw && name_w + vw + ui::px(6) > iw;
+    const int rw = low ? 0 : std::max(vw, uw), lw = std::max(1, iw - rw - (rw ? ui::px(6) : 0));
+    box(c.value, w - ip - vw, low ? ip + lb : ip, vw, lh(vf));
+    ui::set_font(c.value, vf);
+    ui::set_text(c.value, s.value);
+    ui::set_color(c.value, theme::INK);
+    show(c.unit, uw > 0);
+    if (uw) {
+      box(c.unit, w - ip - uw, ip + lh(vf), uw, lb);
+      ui::set_text(c.unit, s.unit);
+      ui::set_color(c.unit, theme::MUTED);
+    }
+    // The name with its dot, how it is combined, its spread.
+    const int nw = std::min(lw - (s.dot >= 0 ? dd + ui::px(6) : 0), ui::text_width(s.name, Font::BODY) + 2);
+    box(c.name, ip, ip, std::max(1, nw), lb);
+    ui::set_text(c.name, s.name);
+    ui::set_color(c.name, theme::INK);
+    show(c.dot, s.dot >= 0);
+    if (s.dot >= 0) {
+      box(c.dot, ip + nw + ui::px(5), ip + (lb - dd) / 2, dd, dd);
+      fill(c.dot, level_color(s.dot));
+    }
+    show(c.sub, s.sub[0] != 0);
+    if (s.sub[0]) {
+      box(c.sub, ip, ip + lb, lw, lb);
+      ui::set_text(c.sub, s.sub);
+      ui::set_color(c.sub, theme::MUTED);
+    }
+    show(c.spread, s.spread[0] != 0 && !compact_);
+    if (s.spread[0] && !compact_) {
+      // Under the value: the whole width, or up to its unit where the unit stands that low.
+      const int sy = ip + 2 * lb, uy = ip + lh(vf);
+      box(c.spread, ip, sy, uw && uy < sy + lb ? std::max(1, iw - uw - ui::px(6)) : iw, lb);
+      ui::set_text(c.spread, s.spread);
+      ui::set_color(c.spread, theme::MUTED);
+    }
+  }
+
+  // ---- a kind's devices ----
+  void list(const RoomCardView &v, int kind, const tessera::Plugin *p) {
+    const int n = std::min(v.dev_n[kind], MAX_DEVICES), rh = list_h(), iw = w_ - 2 * pad_;
+    const int head = pad_ + lh(Font::TITLE) + g_;
+    const int fits = std::max(1, (h_ - head - pad_) / rh), shown = std::min(n, fits);
+    box(list_, 0, 0, w_, head + shown * rh + pad_);
+    const std::string count = n == 1 ? std::string(p->text("dev_count_1")) : fill(p, "dev_count", "n", std::to_string(n));
+    const int cw = std::min(iw / 2, ui::text_width(count, Font::BODY) + 2);
+    box(list_title_, pad_, pad_, iw - cw - g_, lh(Font::TITLE));
+    ui::set_text(list_title_, v.room.rows[kind].title);
+    ui::set_color(list_title_, theme::INK);
+    box(list_count_, w_ - pad_ - cw, pad_ + drop(Font::TITLE, Font::BODY), cw, lh(Font::BODY));
+    ui::set_text(list_count_, count);
+    ui::set_color(list_count_, theme::MUTED);
+    for (int k = 0; k < shown; ++k) device(2, 0, 0, v.dev[kind][k], kind, k, pad_, head + k * rh, iw, rh, true, k > 0);
+  }
+
+  lv_obj_t *parent_{};
   int w_ = 0, h_ = 0, g_ = 0, pad_ = 0;
-  lv_obj_t *block_[2]{};
+  Step step_ = Step::ROOM;
+  lv_obj_t *block_[2]{}, *sens_{}, *sens_title_{}, *sens_count_{}, *list_{}, *list_title_{}, *list_count_{};
   Row row_[2];
+  DevRow rows_[3][MAX_DEVICES];   // the device rows of each block, and of the list; made when first needed
+  int made_[3] = {0, 0, 0}, used_[3] = {0, 0, 0};
+  MoreRow more_[2];
+  Cell cells_[MAX_SENSORS];
+  int cells_made_ = 0, cells_used_ = 0;
+  bool sens_more_ = false, compact_ = false;
+  int sens_y_ = 0, sens_head_ = 0;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1902,6 +2355,28 @@ static uint32_t pm_icon() {
   return ui::covers(ui::icon(MOLECULE), Font::ICON_SMALL) ? MOLECULE : ICON_AIR_FILTER;
 }
 
+// Whether a list of Home Assistant holds an entity id.
+static bool listed(JsonVariantConst list, const char *id) {
+  if (!list.is<JsonArrayConst>()) return false;
+  for (JsonVariantConst v : list.as<JsonArrayConst>())
+    if (strcmp(v | "", id) == 0) return true;
+  return false;
+}
+
+// The room's values the card shows, each an entity option of the tile, in the card's order. `aq`: a dot in the colour
+// of its air quality level. Windows and presence are on or off.
+struct SensorKind {
+  const char *option, *label;
+  bool aq, binary;
+};
+static const SensorKind KINDS[] = {
+    {"temperature", "temperature", false, false}, {"humidity", "humidity", false, false},
+    {"pm25", "pm25", true, false},                {"pm1", "pm1", true, false},
+    {"pm10", "pm10", true, false},                {"voc", "voc", false, false},
+    {"co2", "co2", false, false},                 {"window", "windows", false, true},
+    {"presence", "presence", false, true}};
+static const int SENSOR_KINDS = sizeof(KINDS) / sizeof(KINDS[0]);
+
 struct RoomModel : public tessera::InPsram {
   char title[48] = "";   // the tile's name, which its card shows too
   char air_id[64] = "", hum_id[64] = "", mist_id[64] = "";
@@ -1927,6 +2402,23 @@ struct RoomModel : public tessera::InPsram {
     int stopped() const { return offline + no_tank + no_water; }   // can not run
     bool any() const { return stopped() + filter > 0; }
   } air_t, hum_t;
+  // Each device of a kind and what it does, from the room's fan and humidifier (Room Climate 0.6.6): 0 the
+  // purifiers, 1 the humidifiers. None with an older Room Climate.
+  struct Device {
+    char entity[64] = "", name[32] = "", mode[16] = "";
+    int speed = 0, filter = -1;   // its own speed or mist level, 0 while off; its filter life left, -1 for none
+    bool low = false, no_tank = false, no_water = false;
+  };
+  Device devs[2][MAX_DEVICES];
+  int devs_n[2] = {0, 0};
+  // The room's values: each sensor type combined, with how many sensors and their spread.
+  struct Value {
+    bool has = false;
+    char state[16] = "", unit[12] = "", combine[8] = "";
+    int count = 0, level = -1;
+    float min = NAN, max = NAN;
+  };
+  Value values[SENSOR_KINDS];
 
   void options(const tessera::TileContext &c) {
     copy(title, c.name);
@@ -1993,6 +2485,45 @@ struct RoomModel : public tessera::InPsram {
     humidity.read(e["humidity"].as<JsonObjectConst>(), "%");
     if (!humidity.has()) humidity.v = current;
     pm25.read(e["pm25"].as<JsonObjectConst>(), "");
+    read_devices(0, air ? a["attributes"].as<JsonObjectConst>() : JsonObjectConst(), "purifiers", "speeds");
+    read_devices(1, hum ? h["attributes"].as<JsonObjectConst>() : JsonObjectConst(), "humidifiers", "levels");
+    for (int i = 0; i < SENSOR_KINDS; ++i) {
+      Value &v = values[i];
+      v = Value();
+      JsonObjectConst x = e[KINDS[i].option].as<JsonObjectConst>();
+      if (!usable(x)) continue;
+      JsonObjectConst at = x["attributes"].as<JsonObjectConst>();
+      v.has = true;
+      copy(v.state, x["state"] | "");
+      copy(v.unit, at["unit_of_measurement"] | "");
+      copy(v.combine, at["combine"] | "");
+      v.count = at["count"] | 0;
+      v.level = at["level"] | -1;
+      v.min = number(at["min"]), v.max = number(at["max"]);
+    }
+  }
+  void read_devices(int kind, JsonObjectConst at, const char *all, const char *speeds) {
+    devs_n[kind] = 0;
+    JsonArrayConst ids = at[all].as<JsonArrayConst>(), names = at["names"].as<JsonArrayConst>();
+    if (ids.isNull() || names.isNull()) return;   // Room Climate before 0.6.6
+    JsonArrayConst modes = at["modes"].as<JsonArrayConst>(), steps = at[speeds].as<JsonArrayConst>();
+    JsonArrayConst filters = at["filters"].as<JsonArrayConst>();
+    int k = 0;
+    for (JsonVariantConst id : ids) {
+      if (k >= MAX_DEVICES) break;
+      Device &d = devs[kind][k];
+      d = Device();
+      copy(d.entity, id | "");
+      copy(d.name, names[k] | d.entity);
+      copy(d.mode, modes[k] | "");
+      d.speed = steps[k] | 0;
+      d.filter = filters[k] | -1;
+      d.low = listed(at["filter_low"], d.entity);
+      d.no_tank = listed(at["no_tank"], d.entity);
+      d.no_water = listed(at["no_water"], d.entity);
+      ++k;
+    }
+    devs_n[kind] = k;
   }
   bool expired() { return preset_p.expired() | target_p.expired() | pct_p.expired() | mist_p.expired(); }
 
@@ -2114,6 +2645,96 @@ struct RoomModel : public tessera::InPsram {
       if (r.usable && r.on && r.alarm != Alarm::ALL && at > 0) copy(m.speed, fill(p, "speed_n", "n", std::to_string(at)));
     }
   }
+  // The card: the rows, each kind's devices, and the room's values.
+  void card(RoomCardView &v, const tessera::Plugin *p) const {
+    v.room = RoomView();
+    room(v.room, p);
+    for (int kind = 0; kind < 2; ++kind) {
+      v.dev_n[kind] = 0;
+      if (!v.room.rows[kind].shown) continue;
+      for (int k = 0; k < devs_n[kind]; ++k) device(devs[kind][k], kind, v.dev[kind][v.dev_n[kind]++], p);
+    }
+    v.sensors_n = v.types = v.total = 0;
+    if (quality >= 0) {
+      SensorView &s = v.sensors[v.sensors_n++];
+      s = SensorView();
+      copy(s.name, p->text("room_aqi"));
+      copy(s.value, quality_word(p));
+      s.dot = quality, s.accent = true, s.word = true;
+    }
+    for (int i = 0; i < SENSOR_KINDS && v.sensors_n < MAX_SENSORS; ++i)
+      if (values[i].has) sensor(values[i], KINDS[i], v, p);
+  }
+  static void device(const Device &d, int kind, DeviceView &o, const tessera::Plugin *p) {
+    o = DeviceView();
+    copy(o.entity, d.entity);
+    copy(o.name, d.name);
+    const bool offline = strcmp(d.mode, "offline") == 0, off = strcmp(d.mode, "off") == 0;
+    o.on = !offline && !off;
+    o.usable = !offline && *d.entity;
+    if (offline) {
+      copy(o.warn, p->text("warn_offline"));
+      o.alarm = o.tone = Alarm::ALL;
+      return;
+    }
+    if (off) {
+      copy(o.mode, p->text("off"));
+    } else {
+      copy(o.mode, say(p, d.mode));
+      if (d.speed > 0) copy(o.speed, fill(p, "dev_speed", "n", std::to_string(d.speed)));
+    }
+    if (kind == 0) {
+      if (d.low) {
+        copy(o.warn, d.filter >= 0 ? fill(p, "dev_replace", "n", std::to_string(d.filter)) : p->text("warn_filter"));
+        o.alarm = o.tone = Alarm::SOME;
+      } else if (d.filter >= 0 && !off) {
+        copy(o.extra, fill(p, "dev_filter", "n", std::to_string(d.filter)));
+      }
+    } else if (d.no_tank || d.no_water) {
+      // Orange on its key, as one of several; red words: this one does not run.
+      copy(o.warn, p->text(d.no_tank ? "warn_no_tank" : "warn_no_water"));
+      o.alarm = Alarm::SOME, o.tone = Alarm::ALL;
+    } else if (!off) {
+      copy(o.extra, p->text("dev_tank_ok"));
+    }
+  }
+  static void sensor(const Value &x, const SensorKind &k, RoomCardView &v, const tessera::Plugin *p) {
+    SensorView &s = v.sensors[v.sensors_n++];
+    s = SensorView();
+    const char *co2 = "CO\xE2\x82\x82";   // CO with a small 2, where the font has it
+    copy(s.name, strcmp(k.label, "co2") == 0 && ui::covers(co2, Font::BODY) ? std::string(co2) : p->text(k.label));
+    ++v.types;
+    v.total += std::max(1, x.count);
+    auto how_many = [&](const char *one, const char *many, int n) {
+      return n == 1 ? std::string(p->text(one)) : fill(p, many, "n", std::to_string(n));
+    };
+    if (k.binary) {
+      const bool on = strcmp(x.state, "on") == 0;
+      const bool window = strcmp(k.option, "window") == 0;
+      copy(s.value, p->text(window ? (on ? "open" : "closed") : (on ? "occupied" : "clear")));
+      s.word = true;
+      if (x.count > 0) copy(s.sub, how_many("n_sensors_1", "n_sensors", x.count));
+      return;
+    }
+    // Temperatures with a decimal, the rest whole.
+    const int dec = strstr(x.unit, "\xC2\xB0") ? 1 : 0;
+    copy(s.value, fixed(strtof(x.state, nullptr), dec));
+    copy(s.unit, strstr(x.unit, "g/m") ? pm_unit(x.unit) : std::string(x.unit));
+    if (k.aq && x.level >= 0) s.dot = std::min(x.level, 3);
+    if (x.count == 1) {
+      copy(s.sub, p->text("only_sensor"));
+    } else if (x.count > 1) {
+      const char *key = strcmp(x.combine, "max") == 0      ? "max_of"
+                        : strcmp(x.combine, "min") == 0    ? "min_of"
+                        : strcmp(x.combine, "median") == 0 ? "median_of"
+                                                           : "avg_of";
+      copy(s.sub, fill(p, key, "n", std::to_string(x.count)));
+      if (std::isfinite(x.min) && std::isfinite(x.max)) {
+        const std::string spread = tessera::fill(p->text("spread"), "min", fixed(x.min, dec));
+        copy(s.spread, tessera::fill(spread.c_str(), "max", fixed(x.max, dec)));
+      }
+    }
+  }
   // What is wrong with a kind of device, on its row: red where none of them can run (the row greyed and its keys
   // still where all are offline), orange for the rest. One kind of trouble in full words ("1 of 2 offline", "Tank
   // missing"), several in short ones ("1 offline · filter").
@@ -2132,7 +2753,7 @@ struct RoomModel : public tessera::InPsram {
                           std::to_string(t.all));
       else if (t.filter) w = p->text("warn_filter");
       else if (t.no_tank) w = p->text("warn_no_tank");
-      else w = p->text("tank_empty");
+      else w = p->text("warn_no_water");
     } else {
       const std::string dot = ui::covers("\xC2\xB7", Font::BODY) ? " \xC2\xB7 " : ", ";
       auto add = [&](const std::string &part) { w += (w.empty() ? "" : dot) + part; };
@@ -2701,9 +3322,11 @@ class RoomTile : public tessera::Tile {
 class RoomCard : public tessera::Card {
  public:
   explicit RoomCard(const tessera::Plugin *plugin) : plugin_(plugin) {}
+  ~RoomCard() override { delete view_; }
 
   void open(const tessera::CardContext &c) override {
     if (seed<RoomModel>()) model_ = *seed<RoomModel>();
+    if (!view_) view_ = new RoomCardView();
     panel_.build(c.parent, c.width, c.height);
     paint();
   }
@@ -2717,21 +3340,46 @@ class RoomCard : public tessera::Card {
   void on_theme() override { paint(); }
   bool tap_repeats() override { return panel_.repeats(tessera::tap_point()); }
   void on_tap() override {
-    int row = 0, control = 0, index = 0;
-    if (!panel_.hit(tessera::tap_point(), row, control, index)) return;
-    model_.act(row, control, index);
+    const CardHit h = panel_.hit(tessera::tap_point());
+    switch (h.kind) {
+      case CardHit::KEY:
+        model_.act(h.row, h.control, h.index);
+        break;
+      case CardHit::DEVICE: {
+        // A device's own key: that device alone on or off.
+        const DeviceView &d = view_->dev[h.row][h.index];
+        power(d.entity, d.on);
+        break;
+      }
+      case CardHit::LIST:
+        panel_.go(h.row == 0 ? Step::AIR : Step::HUM);
+        break;
+      case CardHit::SENSORS:
+        panel_.go(Step::SENSORS);
+        break;
+      default:
+        return;
+    }
     paint();
+  }
+  // Back from a kind's devices or the values: to the room.
+  bool on_back() override {
+    if (panel_.step() == Step::ROOM) return false;
+    panel_.go(Step::ROOM);
+    paint();
+    return true;
   }
 
  private:
   void paint() {
-    RoomView v;
-    model_.room(v, plugin_);
-    panel_.paint(v);
+    if (!view_) return;
+    model_.card(*view_, plugin_);
+    panel_.paint(*view_, plugin_);
   }
 
   const tessera::Plugin *plugin_;
   RoomModel model_;
+  RoomCardView *view_ = nullptr;
   RoomPanel panel_;
 };
 

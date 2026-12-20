@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 - 2026-12-20
+- The Room card has a block for the purifiers and a block for the humidifiers. Each block shows the line of the Room
+  tile, then the disc with the keys.
+- Each block shows the devices of its kind under the keys. Each device has a power key, its name and what it does, for
+  example "Auto · speed 1 · filter 64 %".
+  - A warning shows in orange or red: "Replace filter (8 %)", "Offline", "Tank missing" and "Water empty".
+  - A tap on the power key turns that device on or off.
+  - When the block has no room for all devices, it shows the first devices and a row "+3 more". On a small screen,
+    the block shows only the row "4 devices". A tap on this row shows all devices of that kind. Back returns to the
+    room.
+- A tall card shows the room's sensors above the blocks: each sensor type with its value, how many sensors it combines
+  and their minimum and maximum. When some sensors have no room, a tap on the head of the sensors shows all
+  of them. When no sensor has room, the card shows only the head of the sensors, if it has room for it.
+- The Room tile has new options for the room's temperature, PM1, PM10, VOC, CO2, windows and presence. "Fill from a
+  device" fills them.
+- The warning for a humidifier with an empty tank is "Water empty".
+- The devices on the card need Room Climate 0.6.6 or newer. With an older version, the card shows no devices.
+
 ## 0.4.0 - 2026-12-19
 - The air quality line of the Room tile and the Room card shows PM2.5 and a bar of four segments. The segments are
   green, yellow, orange and red. The air quality word and its dot are removed.
